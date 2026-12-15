@@ -84,6 +84,9 @@ replacements = [
     (
         'cargo build --profile release --frozen --bin mise --ignore-rust-version',
         'export MISE_NO_PIE=1\n'
+        # Fat LTO over the whole crate graph needs more memory than a hosted
+        # runner has, and rustc is killed mid-link; thin LTO fits.
+        'export CARGO_PROFILE_SERIOUS_LTO=thin\n'
         'cargo build --profile serious --frozen --bin mise --ignore-rust-version '
         '--no-default-features --features native-tls,vfox/vendored-lua',
     ),
@@ -98,7 +101,7 @@ for old, new in replacements:
 
 open(path, "w").write(text)
 PY
-ok "Spec patched (message, release, serious/non-PIE, self-update off)"
+ok "Spec patched (message, release, serious/non-PIE/thin LTO, self-update off)"
 
 # 4 — Build
 # =============================================================================
