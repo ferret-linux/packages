@@ -12,7 +12,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
-ANARCHY_COMMIT=0dddc47f28bd630aeb2f9a86063f1a5019087c5f
+ANARCHY_COMMIT=31e0a30d0c23e206244bc569758e636d8f48d269
 RELEASE=1
 
 info() { echo "[•] $*"; }
