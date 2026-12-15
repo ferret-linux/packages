@@ -12,7 +12,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
 
 VERSION=0.2.4
-RELEASE=1.mink
+RELEASE=2.mink
 URL=https://github.com/kossLAN/qtengine
 
 info() { echo "[•] $*"; }
