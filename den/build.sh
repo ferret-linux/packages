@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
-ANARCHY_COMMIT=606feb5814e3be0b12a761a425eaf0526f078b8d
+ANARCHY_COMMIT=31e0a30d0c23e206244bc569758e636d8f48d269
 RELEASE=1
 
 info() { echo "[•] $*"; }
@@ -50,8 +50,8 @@ mkdir -p "$WORKDIR/build"
 (cd "$WORKDIR/build" && qmake6 "$SRC/den.pro" && make -j"$(nproc)")
 STAGE="$WORKDIR/stage"
 install -Dm755 "$WORKDIR/build/den" "$STAGE/usr/bin/den"
-install -Dm644 "$SRC/pkgbuild/den.desktop" "$STAGE/usr/share/applications/den.desktop"
-install -Dm644 "$SRC/pkgbuild/den.svg" "$STAGE/usr/share/icons/hicolor/scalable/apps/den.svg"
+install -Dm644 "$SRC/data/den.desktop" "$STAGE/usr/share/applications/den.desktop"
+install -Dm644 "$SRC/data/den.svg" "$STAGE/usr/share/icons/hicolor/scalable/apps/den.svg"
 install -Dm644 "$SRC/LICENSE" "$STAGE/usr/share/licenses/den/LICENSE"
 install -Dm644 "$SRC/README.md" "$STAGE/usr/share/doc/den/README.md"
 [[ -x "$STAGE/usr/bin/den" ]] || die "den was not installed"
