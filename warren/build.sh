@@ -12,7 +12,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
-ANARCHY_COMMIT=e9665bb4ce302db4f1cd9a6d5905983f5af75511
+ANARCHY_COMMIT=31e0a30d0c23e206244bc569758e636d8f48d269
 RELEASE=1
 
 info() { echo "[•] $*"; }
@@ -80,8 +80,8 @@ and falls back to the CPU where they cannot. It is Anarchy's copy of gliff.
 for bin in warren warren-server warren-probe; do
     install -Dm755 "$CARGO_TARGET_DIR/release/\$bin" %{buildroot}/usr/bin/\$bin
 done
-install -Dm644 "$SRC/pkgbuild/warren.desktop" %{buildroot}/usr/share/applications/warren.desktop
-install -Dm644 "$SRC/pkgbuild/warren.svg" %{buildroot}/usr/share/icons/hicolor/scalable/apps/warren.svg
+install -Dm644 "$SRC/data/warren.desktop" %{buildroot}/usr/share/applications/warren.desktop
+install -Dm644 "$SRC/data/warren.svg" %{buildroot}/usr/share/icons/hicolor/scalable/apps/warren.svg
 install -Dm644 "$SRC/LICENSE" %{buildroot}/usr/share/licenses/warren/LICENSE
 install -Dm644 "$SRC/NOTICE" %{buildroot}/usr/share/licenses/warren/NOTICE
 install -Dm644 "$SRC/README.md" %{buildroot}/usr/share/doc/warren/README.md
