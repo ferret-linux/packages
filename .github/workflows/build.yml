@@ -32,6 +32,14 @@ on:
         required: false
         default: ""
 
+# One run at a time, queued rather than cancelled. Each run predicts the whole
+# published set before it builds, then prunes and writes repodata from that
+# prediction; an older run finishing after a newer one deletes what the newer
+# one just published.
+concurrency:
+  group: build-packages
+  cancel-in-progress: false
+
 jobs:
   keepalive:
     name: Keepalive
