@@ -4,8 +4,9 @@
 #
 #  Built from the albino folder of the Anarchy repo at the pinned commit.
 #  albino is Anarchy's copy of Omarchy's Aether: a Wails app, so a Go binary
-#  with its Svelte frontend embedded. It names anarchy-update as the command
-#  that updates it, instead of updating itself.
+#  with its Svelte frontend embedded. The image updates it; it has no updater
+#  of its own. Its two shell plugins ship under /usr/share/albino, and
+#  albino-install-anarchy-plugins adds them to a user's shell.
 # =============================================================================
 set -euo pipefail
 
@@ -13,7 +14,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
-ANARCHY_COMMIT=abc88d7cadf33cbd51e31dd1b2daba80078edfef
+ANARCHY_COMMIT=606feb5814e3be0b12a761a425eaf0526f078b8d
 RELEASE=1
 
 info() { echo "[•] $*"; }
@@ -55,13 +56,16 @@ info "Building albino..."
 # WebKitGTK 4.1.
 (cd "$SRC" && CGO_ENABLED=1 go build -trimpath -buildmode=pie \
     -tags desktop,production,webkit2_41 \
-    -ldflags "-s -w -X albino/cli.Version=${VERSION} -X albino/internal/update.packageUpdateCommand=anarchy-update" \
+    -ldflags "-s -w -X albino/cli.Version=${VERSION}" \
     -o "$WORKDIR/albino" .)
 STAGE="$WORKDIR/stage"
 install -Dm755 "$WORKDIR/albino" "$STAGE/usr/bin/albino"
 install -Dm644 "$SRC/org.anarchy.albino.desktop" "$STAGE/usr/share/applications/org.anarchy.albino.desktop"
 install -Dm644 "$SRC/org.anarchy.albino.url-handler.desktop" "$STAGE/usr/share/applications/org.anarchy.albino.url-handler.desktop"
 install -Dm644 "$SRC/assets/albino-icon-512.png" "$STAGE/usr/share/icons/hicolor/512x512/apps/albino.png"
+install -d "$STAGE/usr/share/albino/anarchy-plugins"
+cp -a "$SRC/contrib/quickshell/wallpapers" "$SRC/contrib/quickshell/blueprints" "$STAGE/usr/share/albino/anarchy-plugins/"
+install -Dm755 "$SRC/contrib/quickshell/install.sh" "$STAGE/usr/bin/albino-install-anarchy-plugins"
 install -Dm644 "$SRC/LICENSE" "$STAGE/usr/share/licenses/albino/LICENSE"
 install -Dm644 "$SRC/README.md" "$STAGE/usr/share/doc/albino/README.md"
 [[ -x "$STAGE/usr/bin/albino" ]] || die "albino was not installed"
