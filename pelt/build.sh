@@ -12,7 +12,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
-ANARCHY_COMMIT=e9665bb4ce302db4f1cd9a6d5905983f5af75511
+ANARCHY_COMMIT=606feb5814e3be0b12a761a425eaf0526f078b8d
 RELEASE=1
 
 info() { echo "[•] $*"; }
@@ -60,11 +60,8 @@ STAGE="$WORKDIR/stage"
 DESTDIR="$STAGE" meson install -C "$WORKDIR/build"
 
 # The unit, the idle hook and the theme-set hook, where the desktop looks for
-# them; the unit runs the packaged daemon, not a per-user install.
-install -d "$STAGE/usr/lib/systemd/user"
-sed 's|%h/.local/bin/peltd|/usr/bin/peltd|' "$SRC/systemd/peltd.service" \
-    > "$STAGE/usr/lib/systemd/user/peltd.service"
-grep -q '/usr/bin/peltd' "$STAGE/usr/lib/systemd/user/peltd.service" || die "peltd.service still runs a per-user peltd"
+# them.
+install -Dm644 "$SRC/systemd/peltd.service" "$STAGE/usr/lib/systemd/user/peltd.service"
 install -Dm755 "$SRC/hooks/pelt-idle" "$STAGE/usr/bin/pelt-idle"
 install -Dm644 "$SRC/hooks/theme-set.d/10-pelt-sync" "$STAGE/usr/share/pelt/10-pelt-sync"
 install -Dm644 "$SRC/config/config.toml" "$STAGE/usr/share/doc/pelt/config.toml.example"
