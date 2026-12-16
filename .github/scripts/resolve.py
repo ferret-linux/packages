@@ -260,6 +260,11 @@ def plan(manifest, describes, published, forced, broken):
             reasons = ["new package"]
         else:
             reasons = [] if fingerprint(d) == prev.get("fingerprint") else _reasons(prev, d)
+            # Only once: an entry whose build was published broken (closure_ok
+            # false) is not rebuilt again for the same failure, which may come
+            # from a repo the check lacks rather than from the package.
+            if prev.get("closure_ok", True) and package_names(prev) & broken:
+                reasons.append("no longer installs")
             if key in forced:
                 reasons.append("forced")
         if not reasons:
@@ -317,6 +322,33 @@ def finalize(p, rpms):
         if key in previous:
             packages[key] = previous[key]
     return {"version": 1, "packages": packages}, failed
+
+
+def package_names(e):
+    """The RPM names a manifest entry publishes, built and republished."""
+    return ({name for name, *_ in e.get("rpms", [])}
+            | {rpm_name_of(f) for f in e.get("republish", {})})
+
+
+def gate(candidate, previous, broken_before, broken_after):
+    """The manifest to publish once the closure check has run on candidate.
+
+    A package built this run that no longer installs, where its previous
+    entry did, goes back to that entry; anything else that fails stays, with
+    closure_ok false. Returns the manifest and the reverted keys."""
+    old = (previous or {}).get("packages", {})
+    packages, reverted = {}, []
+    for key, e in sorted(candidate["packages"].items()):
+        if not package_names(e) & broken_after:
+            packages[key] = dict(e, closure_ok=True)
+            continue
+        prev = old.get(key)
+        if prev is not None and prev != e and not package_names(prev) & broken_before:
+            packages[key] = dict(prev, closure_ok=True)
+            reverted.append(key)
+        else:
+            packages[key] = dict(e, closure_ok=False)
+    return {"version": 1, "packages": packages}, reverted
 
 
 def all_assets(manifest):
@@ -416,6 +448,15 @@ def cmd_assets(args):
         print(name)
 
 
+def cmd_gate(args):
+    candidate = json.loads(Path(args.manifest).read_text())
+    previous = json.loads(Path(args.previous).read_text()) if args.previous and Path(args.previous).exists() else None
+    manifest, reverted = gate(candidate, previous, set(_lines(args.broken_before)), set(_lines(args.broken_after)))
+    Path(args.out).write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+    for key in reverted:
+        print(key)
+
+
 def cmd_prune(args):
     from datetime import datetime, timezone
     manifest = json.loads(Path(args.manifest).read_text())
@@ -444,6 +485,13 @@ def main(argv=None):
     p = sub.add_parser("assets")
     p.add_argument("--manifest", required=True)
     p.set_defaults(func=cmd_assets)
+    p = sub.add_parser("gate")
+    p.add_argument("--manifest", required=True)
+    p.add_argument("--previous")
+    p.add_argument("--broken-before", required=True)
+    p.add_argument("--broken-after", required=True)
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_gate)
     p = sub.add_parser("prune")
     p.add_argument("--manifest", required=True)
     p.add_argument("--assets-json", required=True)

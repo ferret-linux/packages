@@ -178,6 +178,40 @@ class Finalize(unittest.TestCase):
         m, failed = r.finalize(p, {})
         self.assertEqual((failed, m["packages"]), ([], manifest["packages"]))
 
+    def test_broken_rebuilds_once(self):
+        d = describe(**QT)
+        fine = entry_for(d, 2)
+        self.assertEqual(plan_one(d, fine, broken={"qtengine"})["reasons"], ["no longer installs"])
+        self.assertEqual(plan_one(d, fine, broken={"qtengine"})["action"], "build")
+        flagged = dict(fine, closure_ok=False)
+        self.assertEqual(plan_one(d, flagged, broken={"qtengine"})["action"], "keep")
+
+    def gate_case(self, before, after, previous=True):
+        d_old, d_new = describe(**QT), describe(rpms=QT["rpms"], links={"qt6-qtbase-devel": "6.12.1"})
+        prev = {"version": 1, "packages": {"qt": entry_for(d_old, 2)}} if previous else None
+        cand_entry = entry_for(d_new, 3)
+        cand = {"version": 1, "packages": {"qt": cand_entry}}
+        return r.gate(cand, prev, set(before), set(after)), prev, cand_entry
+
+    def test_gate_reverts_regression(self):
+        (m, reverted), prev, _ = self.gate_case(before=(), after={"qtengine"})
+        self.assertEqual(reverted, ["qt"])
+        self.assertEqual(m["packages"]["qt"], dict(prev["packages"]["qt"], closure_ok=True))
+
+    def test_gate_keeps_when_old_also_broken(self):
+        (m, reverted), _, cand = self.gate_case(before={"qtengine"}, after={"qtengine"})
+        self.assertEqual(reverted, [])
+        self.assertEqual(m["packages"]["qt"], dict(cand, closure_ok=False))
+
+    def test_gate_new_package_broken_kept_flagged(self):
+        (m, reverted), _, cand = self.gate_case(before=(), after={"qtengine"}, previous=False)
+        self.assertEqual(reverted, [])
+        self.assertEqual(m["packages"]["qt"], dict(cand, closure_ok=False))
+
+    def test_gate_marks_installable_packages(self):
+        (m, reverted), _, cand = self.gate_case(before={"qtengine"}, after=())
+        self.assertEqual((reverted, m["packages"]["qt"]["closure_ok"]), ([], True))
+
     def test_prune_list(self):
         from datetime import datetime, timezone
         manifest = {"version": 1, "packages": {"qt": {

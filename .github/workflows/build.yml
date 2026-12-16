@@ -139,6 +139,12 @@ jobs:
           ANARCHY_PINS: state/anarchy-pins
         run: bash .github/scripts/describe-all.sh state/describe
 
+      # Packages in the live repo that no longer install (a library they need
+      # moved on) are rebuilt; the list also tells publish which failures were
+      # there before this run.
+      - name: Check what installs
+        run: bash .github/scripts/closure.sh https://ferret-linux.github.io/repo/pkgs/x86_64/ state/broken.txt
+
       - name: Plan the build
         id: plan
         env:
@@ -150,7 +156,7 @@ jobs:
             | tr ',' '\n' | tr -d '[:space:]' | sed '/^$/d' > state/force.txt
           python3 .github/scripts/resolve.py plan \
             --manifest state/manifest.json --published state/published.txt \
-            --describe-dir state/describe --force state/force.txt \
+            --describe-dir state/describe --force state/force.txt --broken state/broken.txt \
             --out state/plan.json --matrix state/matrix.json
           echo "matrix=$(cat state/matrix.json)" >> "$GITHUB_OUTPUT"
           if [[ $(jq '.include | length' state/matrix.json) -gt 0 ]]; then
@@ -166,6 +172,7 @@ jobs:
           path: |
             state/plan.json
             state/anarchy-pins
+            state/broken.txt
           retention-days: 1
 
   build:
@@ -332,29 +339,27 @@ jobs:
       - name: Install createrepo
         run: sudo apt-get install -y createrepo-c
 
-      # The repodata names exactly the files the manifest does: the ones built
-      # here, and the rest fetched from the release under the names GitHub
-      # serves.
-      - name: Build the repodata
+      # Publish only what installs: the closure check runs on the new
+      # repodata, and a package built this run that no longer installs, where
+      # its previous build did, goes back to that build.
+      - name: Build the repodata and check what installs
+        id: gate
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          mkdir -p repo-rpms
-          patterns=()
-          while IFS= read -r asset; do
-            if [[ -f all-rpms/$asset ]]; then
-              cp "all-rpms/$asset" repo-rpms/
-            else
-              patterns+=(--pattern "$asset")
-            fi
-          done < state/keep.txt
-          if ((${#patterns[@]} > 0)); then
-            gh release download pkgs-rpm --repo "${{ github.repository }}" --dir repo-rpms "${patterns[@]}"
+          bash .github/scripts/repodata.sh state/manifest.json all-rpms repo-rpms
+          bash .github/scripts/closure.sh repo-rpms state/broken-after.txt
+          jq '.previous' state/plan.json > state/previous.json
+          python3 .github/scripts/resolve.py gate --manifest state/manifest.json \
+            --previous state/previous.json --broken-before state/broken.txt \
+            --broken-after state/broken-after.txt --out state/gated.json > state/reverted.txt
+          mv state/gated.json state/manifest.json
+          if [[ -s state/reverted.txt ]]; then
+            echo "reverted to their previous build: $(paste -sd' ' state/reverted.txt)"
+            bash .github/scripts/repodata.sh state/manifest.json all-rpms repo-rpms
           fi
-          missing=$(comm -23 <(sort state/keep.txt) <(find repo-rpms -maxdepth 1 -name '*.rpm' -printf '%f\n' | sort))
-          [[ -z $missing ]] || { echo "::error::not in the release: $missing"; exit 1; }
-          createrepo_c --baseurl "https://github.com/${{ github.repository }}/releases/download/pkgs-rpm/" repo-rpms
+          echo "reverted=$(paste -sd' ' state/reverted.txt)" >> "$GITHUB_OUTPUT"
           REPODIR="website/repo/pkgs/x86_64"
           mkdir -p "$REPODIR"
           rm -rf "$REPODIR/repodata"
@@ -404,7 +409,11 @@ jobs:
           done < state/prune.txt
 
       - name: Report failed builds
-        if: steps.finalize.outputs.failed != ''
+        if: steps.finalize.outputs.failed != '' || steps.gate.outputs.reverted != ''
+        env:
+          FAILED: ${{ steps.finalize.outputs.failed }}
+          REVERTED: ${{ steps.gate.outputs.reverted }}
         run: |
-          echo "::error::these packages failed to build and kept their previous version: ${{ steps.finalize.outputs.failed }}"
+          [[ -z $FAILED ]] || echo "::error::these packages failed to build and kept their previous version: $FAILED"
+          [[ -z $REVERTED ]] || echo "::error::these packages were built but do not install, and kept their previous version: $REVERTED"
           exit 1
