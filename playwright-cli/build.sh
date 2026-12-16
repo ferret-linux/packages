@@ -8,13 +8,13 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
 VERSION=$(npm_latest @playwright/cli)
 
-rm -rf /root
-mkdir -p /root/
+find /root -mindepth 1 -delete
 
 WORKDIR=$(mktemp -d)
 trap 'rm -rf "$WORKDIR"' EXIT
@@ -82,7 +82,7 @@ cp -a "$STAGE/." %{buildroot}/
 /usr/share/licenses/playwright-cli
 
 %changelog
-* $(date '+%a %b %d %Y') packages <actions@github.com> - ${VERSION}-${RELEASE}
+* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
 - Automated build
 SPEC
 

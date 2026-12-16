@@ -4,14 +4,14 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
 NAME=nerdctl
 
 if [[ $MODE == "build" ]]; then
-    rm -rf /root
-    mkdir -p /root/
+    find /root -mindepth 1 -delete
 fi
 
 WORKDIR="$(mktemp -d /tmp/nerdctl-build.XXXXXX)"
@@ -145,7 +145,7 @@ install -Dm644 %{SOURCE5} %{buildroot}/usr/share/fish/vendor_completions.d/nerdc
 /usr/share/fish/vendor_completions.d/nerdctl.fish
 
 %changelog
-* $(date '+%a %b %d %Y') packages <actions@github.com> - ${VER}-1
+* ${CHANGELOG_DATE} packages <actions@github.com> - ${VER}-1
 - Automated build from ${TAG}
 SPEC
 

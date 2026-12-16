@@ -7,14 +7,14 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
 URL=https://github.com/tobi/disktree
 VERSION=$(gh_latest_release tobi/disktree)
 
-rm -rf /root
-mkdir -p /root/
+find /root -mindepth 1 -delete
 
 WORKDIR=$(mktemp -d)
 trap 'rm -rf "$WORKDIR"' EXIT
@@ -76,7 +76,7 @@ install -Dm644 "$SRC/README.md" %{buildroot}/usr/share/doc/disktree/README.md
 %doc /usr/share/doc/disktree/README.md
 
 %changelog
-* $(date '+%a %b %d %Y') packages <actions@github.com> - ${VERSION}-${RELEASE}
+* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
 - Automated build
 SPEC
 

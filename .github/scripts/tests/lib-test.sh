@@ -56,6 +56,7 @@ cat > "$repo/app/packaging/build.sh" <<'EOF'
 #!/bin/bash
 # anarchy:folders=extra
 set -euo pipefail
+shopt -s inherit_errexit
 source "${FERRET_LIB:?}"
 [[ -f $SRC/../extra/file && ! -e $SRC/../other ]] || die "wrong folders checked out"
 describe_rpm app "$(< "$SRC/VERSION")" noarch "$ANARCHY_SNAPSHOT"
@@ -69,7 +70,9 @@ snapshot=$(TZ=UTC git -C "$repo" log -1 --abbrev=7 --date=format-local:%Y%m%d --
 echo more > "$repo/other/file"
 git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -qam "other only"
 commit=$(git -C "$repo" rev-parse HEAD)
-trees="app=$(git -C "$repo" rev-parse HEAD:app),extra=$(git -C "$repo" rev-parse HEAD:extra)"
+app_tree=$(git -C "$repo" rev-parse HEAD:app)
+extra_tree=$(git -C "$repo" rev-parse HEAD:extra)
+trees="app=$app_tree,extra=$extra_tree"
 printf '# pins\napp %s\n' "$commit" > "$work/pins"
 
 ANARCHY_GIT="file://$repo" ANARCHY_PINS="$work/pins" \

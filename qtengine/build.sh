@@ -8,14 +8,14 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
 URL=https://github.com/kossLAN/qtengine
 VERSION=$(gh_latest_release kossLAN/qtengine)
 
-rm -rf /root
-mkdir -p /root/
+find /root -mindepth 1 -delete
 
 WORKDIR=$(mktemp -d)
 trap 'rm -rf "$WORKDIR"' EXIT
@@ -43,16 +43,17 @@ SRC="$WORKDIR/qtengine-${VERSION}"
 # 2 — Build both, requiring QtQuick Controls (the theme.quickStyle option),
 #     which upstream otherwise drops silently when the module is missing
 # =============================================================================
+JOBS=$(nproc)
 for qt in 6 5; do
     other=$(( qt == 6 ? 5 : 6 ))
     info "Building for Qt ${qt}..."
     cmake -S "$SRC" -B "$WORKDIR/build-qt$qt" \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
         -DCMAKE_SKIP_INSTALL_RPATH=ON \
-        -DCMAKE_REQUIRE_FIND_PACKAGE_Qt${qt}QuickControls2=ON \
-        -DBUILD_QT${other}=OFF \
-        -DQT${qt}_PLUGINDIR=lib64/qt${qt}/plugins
-    cmake --build "$WORKDIR/build-qt$qt" -j"$(nproc)"
+        "-DCMAKE_REQUIRE_FIND_PACKAGE_Qt${qt}QuickControls2=ON" \
+        "-DBUILD_QT${other}=OFF" \
+        "-DQT${qt}_PLUGINDIR=lib64/qt${qt}/plugins"
+    cmake --build "$WORKDIR/build-qt$qt" -j"$JOBS"
     DESTDIR="$WORKDIR/stage-qt$qt" cmake --install "$WORKDIR/build-qt$qt"
     name=$([[ $qt == 6 ]] && echo qtengine || echo qtengine-qt5)
     install -Dm644 "$SRC/LICENSE" "$WORKDIR/stage-qt$qt/usr/share/licenses/$name/LICENSE"
@@ -89,7 +90,7 @@ cp -a "$stage/." %{buildroot}/
 ${files}
 
 %changelog
-* $(date '+%a %b %d %Y') packages <actions@github.com> - ${VERSION}-${RELEASE}
+* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
 - Automated build
 SPEC
 

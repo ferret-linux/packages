@@ -4,6 +4,7 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
@@ -15,8 +16,7 @@ RPMBUILD="$WORKDIR/rpmbuild"
 mkdir -p "$WORKDIR"
 
 if [[ $MODE == "build" ]]; then
-    rm -rf /root
-    mkdir -p /root/
+    find /root -mindepth 1 -delete
 fi
 
 # 1 — Install build dependencies
@@ -39,7 +39,7 @@ TAG=$(git ls-remote --tags https://github.com/mjakeman/extension-manager.git \
 
 [[ -n "$TAG" ]] || die "Failed to detect latest tag"
 
-VERSION=$(echo "$TAG" | sed 's/^v//')
+VERSION=${TAG#v}
 [[ -n "$VERSION" ]] || die "Failed to strip version from tag $TAG"
 
 ok "Tag: $TAG"
@@ -108,7 +108,7 @@ cp -a "${STAGING}/." "%{buildroot}/"
 ${FILES_LIST}
 
 %changelog
-* $(date '+%a %b %d %Y') packages <actions@github.com> - ${VERSION}-${RELEASE}
+* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
 - Automated build from tag ${TAG}
 SPEC
 

@@ -6,6 +6,7 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 source "$(dirname "${BASH_SOURCE[0]}")/rpm-name.sh"
 
 DIR="${1:?usage: sanitize.sh <directory>}"

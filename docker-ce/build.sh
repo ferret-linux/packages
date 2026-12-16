@@ -4,12 +4,12 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
 if [[ $MODE == "build" ]]; then
-    rm -rf /root
-    mkdir -p /root/
+    find /root -mindepth 1 -delete
 fi
 
 # 1 — Docker CE repo

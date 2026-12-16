@@ -11,12 +11,12 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
 if [[ $MODE == "build" ]]; then
-    rm -rf /root
-    mkdir -p /root/
+    find /root -mindepth 1 -delete
 fi
 
 WORKDIR=/tmp/nvidia-container-toolkit-build
@@ -60,7 +60,8 @@ RELEASE=$(mink_release)
 
 for rpm in nvidia-container-toolkit nvidia-container-toolkit-base \
            libnvidia-container-tools libnvidia-container1; do
-    [[ -n "$(find /output -name "${rpm}-[0-9]*.rpm" -print -quit)" ]] \
+    found=$(find /output -name "${rpm}-[0-9]*.rpm" -print -quit)
+    [[ -n "$found" ]] \
         || die "${rpm} RPM not downloaded"
 done
 ok "Downloaded 4 official RPMs"

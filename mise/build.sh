@@ -4,14 +4,14 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
 NAME=mise
 
 if [[ $MODE == "build" ]]; then
-    rm -rf /root
-    mkdir -p /root/
+    find /root -mindepth 1 -delete
 fi
 
 WORKDIR="$(mktemp -d /tmp/mise-build.XXXXXX)"
@@ -47,7 +47,8 @@ ok "Version: $VERSION"
 # =============================================================================
 info "Installing build dependencies..."
 build_deps patch python3 gcc nasm openssl-devel cmake cargo rust git
-describe_source "srpm:$(basename "$SRPM")@sha256:$(sha256sum "$SRPM" | cut -d' ' -f1)"
+SRPM_SUM=$(sha256sum "$SRPM")
+describe_source "srpm:${SRPM##*/}@sha256:${SRPM_SUM%% *}"
 describe_rpm "$NAME" "$VERSION" "$NVR_ARCH"
 describe_done
 RELEASE=$(mink_release)

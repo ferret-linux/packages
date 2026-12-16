@@ -12,6 +12,7 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 out=${1:?usage: describe-all.sh <outdir> [package...]}
 shift
 scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -26,7 +27,9 @@ if [[ -z ${ANARCHY_PINS:-} ]]; then
   gh api -H 'Accept: application/vnd.github.raw' \
     'repos/itzNOELdev/anarchy/contents/packaging/pins?ref=main' > "$ANARCHY_PINS"
 fi
-ANARCHY_PINS=$(cd "$(dirname "$ANARCHY_PINS")" && pwd)/$(basename "$ANARCHY_PINS")
+pins_dir=$(dirname "$ANARCHY_PINS")
+pins_dir=$(cd "$pins_dir" && pwd)
+ANARCHY_PINS=$pins_dir/${ANARCHY_PINS##*/}
 export ANARCHY_PINS
 
 all=()
@@ -34,17 +37,21 @@ for recipe in "$recipes"/*/build.sh; do
   package=${recipe%/build.sh}
   all+=("${package##*/}")
 done
+# No pins at all is fine.
+pins=$(grep -E '^[a-z0-9-]+ [0-9a-f]{40}$' "$ANARCHY_PINS") || true
 while read -r key _; do
+  [[ -n $key ]] || continue
   if [[ -f $recipes/$key/build.sh ]]; then
     echo "packaging/pins names $key, which is also a recipe here" >&2
     exit 1
   fi
   all+=("$key")
-done < <(grep -E '^[a-z0-9-]+ [0-9a-f]{40}$' "$ANARCHY_PINS")
+done <<<"$pins"
 
+wanted=$(printf '%s\n' "$@")
 packages=()
 for package in "${all[@]}"; do
-  if (($# > 0)) && ! printf '%s\n' "$@" | grep -qxF "$package"; then
+  if (($# > 0)) && ! grep -qxF "$package" <<<"$wanted"; then
     continue
   fi
   packages+=("$package")
@@ -69,6 +76,7 @@ describe_one() {
 export -f describe_one
 export scripts out logs RECIPES="$recipes"
 
+# shellcheck disable=SC2016 # $1 is the inner bash's argument
 printf '%s\n' "${packages[@]}" | xargs -P "${JOBS:-4}" -I{} bash -c 'describe_one "$1"' _ {}
 
 missing=()

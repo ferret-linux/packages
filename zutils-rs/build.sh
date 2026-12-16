@@ -4,6 +4,7 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
@@ -11,8 +12,7 @@ WORKDIR="/tmp/zutils-build"
 mkdir -p "$WORKDIR"
 
 if [[ $MODE == "build" ]]; then
-    rm -rf /root
-    mkdir -p /root/
+    find /root -mindepth 1 -delete
 fi
 
 # 1 — Install build dependencies
@@ -38,12 +38,14 @@ if [[ $MODE == "build" ]]; then
         -o /tmp/go.tar.gz
     tar -C /usr/local -xf /tmp/go.tar.gz
     export PATH="/usr/local/go/bin:$PATH"
-    ok "[otter] Go installed: $(go version)"
+    GO_VERSION=$(go version)
+    ok "[otter] Go installed: $GO_VERSION"
 
     # 2 — Setup rustup + musl target (once, shared across all packages)
     # =============================================================================
     info "Setting up rustup..."
     rustup-init -y --default-toolchain stable --profile default
+    # shellcheck source=/dev/null # written by rustup-init above
     source "$HOME/.cargo/env"
     rustup target add x86_64-unknown-linux-musl
 fi
@@ -94,7 +96,8 @@ build_package() {
         local BINARY="$SRC_DIR/target/release/${NAME}"
         local BUILD_ARCH="x86_64"
     fi
-    ok "[$NAME] Binary built: $(ls -lh "$BINARY")"
+    BIN_INFO=$(ls -lh "$BINARY")
+    ok "[$NAME] Binary built: $BIN_INFO"
 
     info "[$NAME] Building RPM..."
     mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
@@ -118,7 +121,7 @@ install -Dm755 "${BINARY}" %{buildroot}/usr/bin/${NAME}
 /usr/bin/${NAME}
 
 %changelog
-* $(date '+%a %b %d %Y') packages <actions@github.com> - ${VERSION}-${RELEASE}
+* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
 - Automated build
 SPEC
 
@@ -182,7 +185,8 @@ ok "[otter] Source cloned"
 info "[otter] Building binary..."
 cd "$OTTER_WORKDIR/src/otter"
 make build
-ok "[otter] Binary built: $(ls -lh "$OTTER_WORKDIR/src/otter/bin/otter")"
+BIN_INFO=$(ls -lh "$OTTER_WORKDIR/src/otter/bin/otter")
+ok "[otter] Binary built: $BIN_INFO"
 
 info "[otter] Building RPM..."
 mkdir -p "$OTTER_RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
@@ -214,7 +218,7 @@ install -Dm644 "${OTTER_WORKDIR}/src/otter/completions/otter.fish" %{buildroot}/
 /usr/share/fish/vendor_completions.d/otter.fish
 
 %changelog
-* $(date '+%a %b %d %Y') packages <actions@github.com> - ${OTTER_TAG}-${RELEASE}
+* ${CHANGELOG_DATE} packages <actions@github.com> - ${OTTER_TAG}-${RELEASE}
 - Automated build from tag ${OTTER_TAG}
 SPEC
 

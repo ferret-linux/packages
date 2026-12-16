@@ -9,6 +9,7 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 (($# == 3)) || {
   echo "usage: $0 <manifest> <built-dir> <repo-dir>" >&2
   exit 2
@@ -19,7 +20,8 @@ scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 rm -rf "$repo"
 mkdir -p "$repo"
 keep=$(mktemp)
-trap 'rm -f "$keep"' EXIT
+have=$(mktemp)
+trap 'rm -f "$keep" "$have"' EXIT
 python3 "$scripts/resolve.py" assets --manifest "$manifest" > "$keep"
 
 patterns=()
@@ -31,13 +33,16 @@ while IFS= read -r asset; do
   fi
 done < "$keep"
 if ((${#patterns[@]} > 0)); then
-  gh release download pkgs-rpm --repo "$GITHUB_REPOSITORY" --dir "$repo" "${patterns[@]}"
+  gh release download pkgs-rpm --repo "${GITHUB_REPOSITORY:?}" --dir "$repo" "${patterns[@]}"
 fi
 
-missing=$(comm -23 <(sort "$keep") <(find "$repo" -maxdepth 1 -name '*.rpm' -printf '%f\n' | sort))
+sort -o "$keep" "$keep"
+find "$repo" -maxdepth 1 -name '*.rpm' -printf '%f\n' >"$have"
+sort -o "$have" "$have"
+missing=$(comm -23 "$keep" "$have")
 if [[ -n $missing ]]; then
   echo "not in the release:" >&2
   echo "$missing" >&2
   exit 1
 fi
-createrepo_c --baseurl "https://github.com/$GITHUB_REPOSITORY/releases/download/pkgs-rpm/" "$repo"
+createrepo_c --baseurl "https://github.com/${GITHUB_REPOSITORY:?}/releases/download/pkgs-rpm/" "$repo"

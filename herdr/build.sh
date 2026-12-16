@@ -6,14 +6,14 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
 URL=https://github.com/herdrdev/herdr
 VERSION=$(gh_latest_release herdrdev/herdr)
 
-rm -rf /root
-mkdir -p /root/
+find /root -mindepth 1 -delete
 
 WORKDIR=$(mktemp -d)
 trap 'rm -rf "$WORKDIR"' EXIT
@@ -69,7 +69,7 @@ install -Dm644 "$SRC/LICENSE" %{buildroot}/usr/share/licenses/herdr/LICENSE
 %license /usr/share/licenses/herdr/LICENSE
 
 %changelog
-* $(date '+%a %b %d %Y') packages <actions@github.com> - ${VERSION}-${RELEASE}
+* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
 - Automated build
 SPEC
 

@@ -9,6 +9,7 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
@@ -22,8 +23,7 @@ COPR_PACKAGES=(
 TERRA_PACKAGES=(jetbrainsmono-nerd-fonts)
 
 if [[ $MODE == "build" ]]; then
-    rm -rf /root
-    mkdir -p /root/
+    find /root -mindepth 1 -delete
 fi
 
 # 1 — Repos
@@ -35,6 +35,7 @@ info "Enabling COPR..."
 dnf copr enable -y lionheartp/Hyprland
 
 info "Adding Terra repo..."
+# shellcheck disable=SC2016 # $releasever is expanded by dnf, not bash
 dnf install -y --nogpgcheck \
     --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' \
     terra-release -q

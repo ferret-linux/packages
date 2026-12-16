@@ -9,6 +9,7 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
@@ -22,8 +23,7 @@ mkdir -p "$ROOT_WORKDIR" "$OUTPUT_DIR"
 warn() { echo "[!] $*" >&2; }
 
 if [[ $MODE == "build" ]]; then
-    rm -rf /root
-    mkdir -p /root/
+    find /root -mindepth 1 -delete
 fi
 
 # =============================================================================
@@ -210,7 +210,7 @@ build_extension() {
     # would fail at runtime with an ImportError the moment it tried to
     # load something from the missing folder. Copying everything sidesteps
     # the need to predict every extension's internal layout up front.
-    cp -r "$SRC"/. "$INSTALL_DIR/"
+    cp -R "$SRC"/. "$INSTALL_DIR/"
     ok "Staging complete"
 
     # Sanitize staged .js files for rpmbuild's brp-mangle-shebangs check.
@@ -234,13 +234,18 @@ build_extension() {
     # other tooling down the line still cares about file content rather
     # than the executable bit.
     info "Sanitizing staged .js files (shebangs / executable bits)..."
+    local js_list
+    js_list=$(mktemp)
+    find "$INSTALL_DIR" -name '*.js' -print0 >"$js_list"
     while IFS= read -r -d '' js_file; do
-        if head -c 64 "$js_file" | grep -qE '^#!.*@[A-Za-z0-9_]+@'; then
+        js_head=$(head -c 64 "$js_file")
+        if grep -qE '^#!.*@[A-Za-z0-9_]+@' <<<"$js_head"; then
             info "  fixing unsubstituted template shebang in ${js_file#"$INSTALL_DIR"/}"
             sed -i '1s|^#!.*@[A-Za-z0-9_]\+@.*$|#!/usr/bin/env gjs|' "$js_file"
         fi
         chmod -x "$js_file"
-    done < <(find "$INSTALL_DIR" -name '*.js' -print0)
+    done <"$js_list"
+    rm -f "$js_list"
     ok "Sanitization complete"
 
     # Normalize permissions across the whole staged tree.
@@ -301,7 +306,7 @@ cp -a "${STAGING}/." "%{buildroot}/"
 ${FILES_LIST}
 
 %changelog
-* $(date '+%a %b %d %Y') packages <actions@github.com> - ${VERSION}-${RELEASE}
+* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
 - Automated build from extensions.gnome.org (pk=${PK}, version=${VERSION})
 SPEC
 
@@ -334,6 +339,9 @@ declare -a FAILED=()
 
 for entry in "${EXTENSIONS[@]}"; do
     IFS=':' read -r pk rpm_name license <<< "$entry"
+    # build_extension returns 1 itself on every failure, so one bad extension
+    # is reported without stopping the others.
+    # shellcheck disable=SC2310
     if build_extension "$pk" "$rpm_name" "$license"; then
         SUCCEEDED+=("$rpm_name")
     else

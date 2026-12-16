@@ -4,6 +4,7 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
@@ -11,8 +12,7 @@ source "${FERRET_LIB:?}"
 NAME=brew-helpers
 
 if [[ $MODE == "build" ]]; then
-    rm -rf /root
-    mkdir -p /root/
+    find /root -mindepth 1 -delete
 fi
 
 WORKDIR="$(mktemp -d /tmp/brew-helpers-build.XXXXXX)"
@@ -124,7 +124,7 @@ install -Dm644 %{SOURCE6} %{buildroot}/usr/share/fish/vendor_completions.d/brew.
 /usr/share/fish/vendor_completions.d/brew.fish
 
 %changelog
-* $(date '+%a %b %d %Y') packages <actions@github.com> - ${VERSION}-${RELEASE}
+* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
 - Automated build
 SPEC
 

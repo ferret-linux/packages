@@ -3,8 +3,7 @@
 # workflow's sanitize step so both sides always agree on asset names.
 
 sanitize_rpm_name() {
-    printf '%s' "$1" \
-        | sed 's/^[0-9]*://' \
-        | sed 's/-[0-9]*:/-/' \
-        | sed 's/\^/-/g'
+    local name
+    name=$(sed -e 's/^[0-9]*://' -e 's/-[0-9]*:/-/' -e 's/\^/-/g' <<<"$1")
+    printf '%s' "$name"
 }

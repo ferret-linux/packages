@@ -41,6 +41,8 @@
 # =============================================================================
 
 [[ -n ${FERRET_HELPERS:-} ]] && return 0
+# A failure inside $(...) fails the command substitution, functions included.
+shopt -s inherit_errexit
 FERRET_HELPERS=1
 
 MODE=${1:-}
@@ -55,6 +57,9 @@ esac
 source "$(dirname "${BASH_SOURCE[0]}")/rpm-name.sh"
 
 NVR_DIST=$(rpm --eval '%{dist}')
+# The date for a spec's %changelog line.
+# shellcheck disable=SC2034 # used by the recipes that source this
+CHANGELOG_DATE=$(date '+%a %b %d %Y')
 # shellcheck disable=SC2034 # used by the recipes that source this
 NVR_ARCH=$(rpm --eval '%{_arch}')
 
@@ -73,7 +78,11 @@ _describe() {
 
 describe_rpm() { _describe rpm "$1" "$2" "$3" "${4:-}"; }
 describe_source() { _describe source "$1"; }
-describe_republish() { _describe republish "$(sanitize_rpm_name "$1")" "$2"; }
+describe_republish() {
+  local name
+  name=$(sanitize_rpm_name "$1")
+  _describe republish "$name" "$2"
+}
 
 describe_done() {
   if [[ $MODE == "describe" ]]; then
@@ -97,11 +106,16 @@ build_deps() {
   for spec in "$@"; do
     name=${spec%% *}
     [[ $name == *-devel || $name == *-static ]] || continue
+    # Empty when dnf finds nothing: checked below.
     resolved=$(dnf repoquery -q --latest-limit=1 --arch x86_64,noarch \
-      --qf '%{name}\t%{version}\n' "$spec" 2>/dev/null | head -1)
+      --qf '%{name}\t%{version}\n' "$spec" 2>/dev/null) || true
+    resolved=${resolved%%$'\n'*}
     # A name like zlib-devel may only be something another package provides.
-    [[ -n $resolved ]] || resolved=$(dnf repoquery -q --latest-limit=1 --arch x86_64,noarch \
-      --qf '%{name}\t%{version}\n' --whatprovides "$spec" 2>/dev/null | head -1)
+    if [[ -z $resolved ]]; then
+      resolved=$(dnf repoquery -q --latest-limit=1 --arch x86_64,noarch \
+        --qf '%{name}\t%{version}\n' --whatprovides "$spec" 2>/dev/null) || true
+      resolved=${resolved%%$'\n'*}
+    fi
     [[ -n $resolved ]] || die "cannot resolve build dependency: $spec"
     _describe link "$resolved"
   done
@@ -142,19 +156,22 @@ PY
 # The name a downloaded RPM is published under: an epoch's colon becomes a
 # dash, then the shared sanitizer.
 _republished_name() {
-  sanitize_rpm_name "$(sed -E 's/-([0-9]+):/-\1-/' <<<"$1")"
+  local name
+  name=$(sed -E 's/-([0-9]+):/-\1-/' <<<"$1")
+  sanitize_rpm_name "$name"
 }
 
 # _dnf_resolved PKG...
 # Prints "<file>\t<pkgid>" for each x86_64 or noarch RPM dnf resolves.
 _dnf_resolved() {
   local -A pkgids=()
-  local urls url file pkgid
+  local urls url file pkgid listing
   urls=$(dnf download --url --arch x86_64 --arch noarch "$@" 2>/dev/null) ||
     die "dnf cannot resolve: $*"
+  listing=$(_repo_pkgids) || die "cannot read the repo metadata"
   while IFS=$'\t' read -r file pkgid; do
-    pkgids[$file]=$pkgid
-  done < <(_repo_pkgids)
+    [[ -n $file ]] && pkgids[$file]=$pkgid
+  done <<<"$listing"
   while IFS= read -r url; do
     [[ -n $url ]] || continue
     file=${url%%\?*}
@@ -171,7 +188,8 @@ _dnf_resolved() {
 dnf_pkgid() {
   local resolved pkgid
   resolved=$(_dnf_resolved "$1") || exit 1
-  pkgid=$(head -1 <<<"$resolved" | cut -f2)
+  pkgid=${resolved%%$'\n'*}
+  pkgid=${pkgid#*$'\t'}
   [[ -n $pkgid ]] || die "dnf resolves nothing for $1"
   printf '%s\n' "$pkgid"
 }
@@ -179,11 +197,12 @@ dnf_pkgid() {
 # republish_dnf PKG...
 # Republishes the x86_64 and noarch RPMs dnf resolves for PKG..., unchanged.
 republish_dnf() {
-  local file pkgid f clean resolved
+  local file pkgid f clean resolved name
   if [[ $MODE == "describe" ]]; then
     resolved=$(_dnf_resolved "$@") || exit 1
     while IFS=$'\t' read -r file pkgid; do
-      _describe republish "$(_republished_name "$file")" "$pkgid"
+      name=$(_republished_name "$file")
+      _describe republish "$name" "$pkgid"
     done <<<"$resolved"
     return
   fi
@@ -213,9 +232,10 @@ describe_git_tag() {
 
 # fetch_tarball URL DEST
 fetch_tarball() {
-  local url=$1 dest=$2
+  local url=$1 dest=$2 sum
   curl -fsSL --retry 3 "$url" -o "$dest" || die "cannot download $url"
-  describe_source "tarball:$url@sha256:$(sha256sum "$dest" | cut -d' ' -f1)"
+  sum=$(sha256sum "$dest") || die "cannot hash $dest"
+  describe_source "tarball:$url@sha256:${sum%% *}"
 }
 
 _curl_api() {
@@ -226,9 +246,10 @@ _curl_api() {
 
 # gh_latest_release OWNER/REPO
 gh_latest_release() {
-  local tag
-  tag=$(_curl_api "https://api.github.com/repos/$1/releases/latest" | jq -r '.tag_name // empty') ||
+  local json tag
+  json=$(_curl_api "https://api.github.com/repos/$1/releases/latest") ||
     die "cannot read $1's latest release"
+  tag=$(jq -r '.tag_name // empty' <<<"$json") || die "cannot read $1's latest release"
   [[ -n $tag ]] || die "$1 has no release"
   printf '%s\n' "${tag#v}"
 }
@@ -242,15 +263,15 @@ git_latest_tag() {
   local tags tag
   command -v git >/dev/null || dnf install -y -q --setopt=install_weak_deps=False git-core >&2
   tags=$(git ls-remote --tags --refs "$1") || die "cannot list tags of $1"
-  tag=$(sed 's|.*refs/tags/||' <<<"$tags" | grep -E '^v?[0-9]+(\.[0-9]+)*$' | sort -V | tail -1) || true
+  tag=$(awk -F'refs/tags/' '{print $2}' <<<"$tags" | grep -E '^v?[0-9]+(\.[0-9]+)*$' | sort -V | tail -1) || true
   [[ -n $tag ]] || die "$1 has no version tag"
   printf '%s\n' "${tag#v}"
 }
 
 npm_latest() {
-  local version
-  version=$(curl -fsSL --retry 3 "https://registry.npmjs.org/${1//\//%2f}" | jq -r '."dist-tags".latest // empty') ||
-    die "cannot read $1 from npm"
+  local json version
+  json=$(curl -fsSL --retry 3 "https://registry.npmjs.org/${1//\//%2f}") || die "cannot read $1 from npm"
+  version=$(jq -r '."dist-tags".latest // empty' <<<"$json") || die "cannot read $1 from npm"
   [[ -n $version ]] || die "npm has no latest version of $1"
   printf '%s\n' "$version"
 }
@@ -260,8 +281,10 @@ npm_latest() {
 mink_release() {
   [[ $MODE == "build" ]] || die "mink_release is for build mode, after describe_done"
   [[ ${RELEASE_N:-} =~ ^[1-9][0-9]*$ ]] || die "RELEASE_N is not set"
-  if [[ -n ${1:-} ]]; then
-    printf '%s.%s.mink\n' "$RELEASE_N" "$1"
+  # ${*} rather than $1, so a bare `mink_release` is a plain call to shellcheck.
+  local info=${*:-}
+  if [[ -n $info ]]; then
+    printf '%s.%s.mink\n' "$RELEASE_N" "$info"
   else
     printf '%s.mink\n' "$RELEASE_N"
   fi
@@ -271,9 +294,13 @@ mink_release() {
 # Every staged file and link, and %dir for each directory no installed package
 # already owns.
 spec_files() {
-  local stage=$1 dir
-  (cd "$stage" && find . -mindepth 1 -type d | sed 's|^\.||' | sort) | while read -r dir; do
+  local stage=$1 dir dirs files
+  dirs=$(find "$stage" -mindepth 1 -type d -printf '/%P\n') || die "cannot list $stage"
+  dirs=$(sort <<<"$dirs")
+  while read -r dir; do
+    [[ -n $dir ]] || continue
     rpm -qf "$dir" >/dev/null 2>&1 || echo "%dir $dir"
-  done
-  (cd "$stage" && find . \( -type f -o -type l \) | sed 's|^\.||' | sort)
+  done <<<"$dirs"
+  files=$(find "$stage" \( -type f -o -type l \) -printf '/%P\n') || die "cannot list $stage"
+  [[ -z $files ]] || sort <<<"$files"
 }

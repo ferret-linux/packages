@@ -26,6 +26,7 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 usage() {
   echo "usage: $0 describe|build <package> <outdir>" >&2
   exit 2

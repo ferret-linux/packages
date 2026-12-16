@@ -7,6 +7,7 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
@@ -14,8 +15,7 @@ URL=https://github.com/tobi/try
 # try tags its releases without publishing them as GitHub releases.
 VERSION=$(git_latest_tag "$URL.git")
 
-rm -rf /root
-mkdir -p /root/
+find /root -mindepth 1 -delete
 
 WORKDIR=$(mktemp -d)
 trap 'rm -rf "$WORKDIR"' EXIT
@@ -68,7 +68,7 @@ install -Dm644 "$SRC/LICENSE" %{buildroot}/usr/share/licenses/try/LICENSE
 %license /usr/share/licenses/try/LICENSE
 
 %changelog
-* $(date '+%a %b %d %Y') packages <actions@github.com> - ${VERSION}-${RELEASE}
+* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
 - Automated build
 SPEC
 
