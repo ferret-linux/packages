@@ -63,15 +63,19 @@ describe_done
 EOF
 git -C "$repo" add -A
 git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -qm app
-commit=$(git -C "$repo" rev-parse HEAD)
+# The snapshot is the last commit that changed the app's folders, so moving
+# the pin past a commit that leaves them alone changes nothing.
 snapshot=$(TZ=UTC git -C "$repo" log -1 --abbrev=7 --date=format-local:%Y%m%d --format='%cdgit%h')
+echo more > "$repo/other/file"
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -qam "other only"
+commit=$(git -C "$repo" rev-parse HEAD)
 trees="app=$(git -C "$repo" rev-parse HEAD:app),extra=$(git -C "$repo" rev-parse HEAD:extra)"
 printf '# pins\napp %s\n' "$commit" > "$work/pins"
 
 ANARCHY_GIT="file://$repo" ANARCHY_PINS="$work/pins" \
   "$scripts/run-recipe.sh" describe app "$work/app" >"$work/app.log" 2>&1 || cat "$work/app.log" >&2
 a="$work/app/describe.tsv"
-check "a pinned app is described from its folder at the pin" grep -qxP "rpm\tapp\t2\.5\tnoarch\t$snapshot" "$a"
+check "a pinned app is described at the last commit that changed it" grep -qxP "rpm\tapp\t2\.5\tnoarch\t$snapshot" "$a"
 check "a pinned app's source is its folders' trees" grep -qxF "$(printf 'source\tanarchy:%s' "$trees")" "$a"
 check "a pinned app's recipe is hashed" grep -qP '^recipe\t[0-9a-f]{64}$' "$a"
 

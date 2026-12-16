@@ -15,9 +15,10 @@
 #  names), whose recipe is <folder>/packaging/build.sh at the pinned commit.
 #  The app's folder, and any its recipe names on a `# anarchy:folders=` line,
 #  are checked out alone and mounted at /src; the recipe gets SRC,
-#  ANARCHY_COMMIT and ANARCHY_SNAPSHOT (the commit's date and hash,
-#  20261216git31e0a30), and the description gets the folders' git trees as
-#  its source.
+#  ANARCHY_COMMIT and ANARCHY_SNAPSHOT (the date and hash of the last commit
+#  that changed those folders, 20261216git31e0a30, so a pin moved past
+#  commits that leave them alone changes nothing), and the description gets
+#  the folders' git trees as its source.
 #
 #  CONTAINER (docker), BUILD_IMAGE, RECIPES (the folder holding
 #  <package>/build.sh, the repository root by default) and ANARCHY_GIT (the
@@ -61,7 +62,9 @@ else
   git init -q "$src"
   git -C "$src" remote add origin "$anarchy_git"
   git -C "$src" sparse-checkout set "$package"
-  git -C "$src" fetch -q --depth 1 --filter=blob:none origin "$commit"
+  # The history without file contents, for the last commit that changed
+  # the app's folders.
+  git -C "$src" fetch -q --filter=blob:none origin "$commit"
   git -C "$src" checkout -q FETCH_HEAD
   recipe_dir="$src/$package/packaging"
   [[ -f $recipe_dir/build.sh ]] || {
@@ -80,7 +83,8 @@ else
     trees+=("$folder=$(git -C "$src" rev-parse "HEAD:$folder")")
   done
   source_line="anarchy:$(IFS=,; echo "${trees[*]}")"
-  snapshot=$(TZ=UTC git -C "$src" log -1 --abbrev=7 --date=format-local:%Y%m%d --format='%cdgit%h')
+  snapshot=$(TZ=UTC git -C "$src" log -1 --abbrev=7 --date=format-local:%Y%m%d --format='%cdgit%h' \
+    HEAD -- "${folders[@]}")
   # Fresh per run, so the recipe may build inside it.
   mounts=(-v "$src:/src")
   env+=(-e "SRC=/src/$package" -e "ANARCHY_COMMIT=$commit" -e "ANARCHY_SNAPSHOT=$snapshot")
