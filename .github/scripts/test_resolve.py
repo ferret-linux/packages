@@ -183,16 +183,38 @@ class Finalize(unittest.TestCase):
         m, _ = r.finalize(self.plan_for({"qt": describe(**QT)}), {name: "ab" * 32}, content_names=False)
         self.assertEqual(m["packages"]["qt"]["assets"], {name: name})
 
+    def test_finalize_without_content_names_spells_as_github_serves(self):
+        d = describe(rpms=[("foo", "1.0~rc1", "noarch", "")])
+        name = "foo-1.0~rc1-1.mink.fc45.noarch.rpm"
+        m, _ = r.finalize(self.plan_for({"foo": d}), {name: "ab" * 32}, content_names=False)
+        self.assertEqual(m["packages"]["foo"]["assets"], {name: "foo-1.0.rc1-1.mink.fc45.noarch.rpm"})
+
     def test_prune_list(self):
         from datetime import datetime, timezone
-        manifest = {"version": 1, "packages": {"qt": {"assets": {"a.rpm": "a.11111111.rpm"}}}}
+        manifest = {"version": 1, "packages": {"qt": {
+            "rpms": [["a", "1", "noarch", ""]], "republish": {},
+            "assets": {"a-1-3.mink.fc45.noarch.rpm": "a-1-3.mink.fc45.noarch.11111111.rpm"}}}}
         assets = [
-            {"name": "a.11111111.rpm", "created_at": "2026-12-01T00:00:00Z"},
-            {"name": "old.22222222.rpm", "created_at": "2026-12-14T00:00:00Z"},
-            {"name": "new.33333333.rpm", "created_at": "2026-12-15T22:00:00Z"},
+            {"name": "a-1-3.mink.fc45.noarch.11111111.rpm", "created_at": "2026-12-01T00:00:00Z"},
+            {"name": "a-1-2.mink.fc45.noarch.22222222.rpm", "created_at": "2026-12-14T00:00:00Z"},
+            {"name": "a-1-4.mink.fc45.noarch.33333333.rpm", "created_at": "2026-12-15T22:00:00Z"},
         ]
         now = datetime(2026, 12, 16, 0, 0, tzinfo=timezone.utc)
-        self.assertEqual(r.prune_list(manifest, assets, now), ["old.22222222.rpm"])
+        self.assertEqual(r.prune_list(manifest, assets, now), ["a-1-2.mink.fc45.noarch.22222222.rpm"])
+
+    def test_prune_keeps_packages_the_manifest_lacks(self):
+        # den failed its first build after the move to manifests: it has no
+        # entry, and its published file is the only copy in the repo.
+        from datetime import datetime, timezone
+        manifest = {"version": 1, "packages": {"qt": {
+            "rpms": [["qtengine", "0.2.4", "x86_64", ""]], "republish": {},
+            "assets": {"qtengine-0.2.4-3.mink.fc45.x86_64.rpm": "qtengine-0.2.4-3.mink.fc45.x86_64.abababab.rpm"}}}}
+        assets = [
+            {"name": "qtengine-0.2.4-2.mink.fc45.x86_64.rpm", "created_at": "2026-12-01T00:00:00Z"},
+            {"name": "den-1.7.0-1.20261215git31e0a30.mink.fc45.x86_64.rpm", "created_at": "2026-12-01T00:00:00Z"},
+        ]
+        now = datetime(2026, 12, 16, 0, 0, tzinfo=timezone.utc)
+        self.assertEqual(r.prune_list(manifest, assets, now), ["qtengine-0.2.4-2.mink.fc45.x86_64.rpm"])
 
 
 if __name__ == "__main__":

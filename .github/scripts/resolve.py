@@ -282,13 +282,18 @@ def matrix(p):
 
 # --- publishing -------------------------------------------------------------
 
+def served_name(name):
+    """A file name as GitHub serves it once uploaded: it turns ~ into ."""
+    return name.replace("~", ".")
+
+
 def asset_name(expected, sha256_hex):
     """The release asset for a signed file: its name plus its content hash.
 
     A rebuild never overwrites a file the live metadata still names, and the
     name is spelled as GitHub serves it (it turns ~ into .)."""
     stem = expected[:-len(".rpm")] if expected.endswith(".rpm") else expected
-    return f"{stem.replace('~', '.')}.{sha256_hex[:8]}.rpm"
+    return f"{served_name(stem)}.{sha256_hex[:8]}.rpm"
 
 
 def finalize(p, rpms, content_names=True):
@@ -304,7 +309,7 @@ def finalize(p, rpms, content_names=True):
             continue
         if all(name in rpms for name in v["expected"]):
             e = dict(v["entry"])
-            e["assets"] = {name: asset_name(name, rpms[name]) if content_names else name
+            e["assets"] = {name: asset_name(name, rpms[name]) if content_names else served_name(name)
                            for name in v["expected"]}
             e.setdefault("closure_ok", True)
             packages[key] = e
@@ -319,18 +324,33 @@ def all_assets(manifest):
     return sorted({a for e in manifest.get("packages", {}).values() for a in e.get("assets", {}).values()})
 
 
+def rpm_name_of(filename):
+    """The package name in an RPM file name, with or without the content hash:
+    qtengine-qt5-0.2.4-3.mink.fc45.x86_64.abababab.rpm gives qtengine-qt5."""
+    stem = re.sub(r"(\.[0-9a-f]{8})?\.rpm$", "", filename)
+    return stem.rsplit("-", 2)[0]
+
+
 def prune_list(manifest, assets, now, age_days=1):
     """Release assets no manifest entry names that are older than age_days.
 
-    The metadata that last named one was replaced at least a run ago."""
+    The metadata that last named one was replaced at least a run ago. Only
+    files of packages the manifest has an entry for go: a package whose
+    first build failed has none, and its old file is still the one served."""
     from datetime import datetime, timedelta
     keep = set(all_assets(manifest))
+    known = set()
+    for e in manifest["packages"].values():
+        known.update(name for name, *_ in e.get("rpms", []))
+        known.update(rpm_name_of(f) for f in e.get("republish", {}))
     cutoff = now - timedelta(days=age_days)
     doomed = []
     for a in assets:
+        name = a["name"]
         created = datetime.fromisoformat(a["created_at"].replace("Z", "+00:00"))
-        if a["name"].endswith(".rpm") and a["name"] not in keep and created < cutoff:
-            doomed.append(a["name"])
+        if (name.endswith(".rpm") and name not in keep and created < cutoff
+                and rpm_name_of(name) in known):
+            doomed.append(name)
     return sorted(doomed)
 
 
@@ -383,11 +403,10 @@ def cmd_finalize(args):
     for extra in sorted(rpms.keys() - expected):
         print(f"warning: {extra} was built but not planned; leaving it out", file=sys.stderr)
     manifest, failed = finalize(p, rpms, content_names=not args.no_content_names)
-    if not args.no_content_names:
-        for e in manifest["packages"].values():
-            for name, asset in e.get("assets", {}).items():
-                if (rpms_dir / name).exists() and name != asset:
-                    (rpms_dir / name).rename(rpms_dir / asset)
+    for e in manifest["packages"].values():
+        for name, asset in e.get("assets", {}).items():
+            if (rpms_dir / name).exists() and name != asset:
+                (rpms_dir / name).rename(rpms_dir / asset)
     Path(args.out).write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     for key in failed:
         print(f"failed: {key}", file=sys.stderr)
