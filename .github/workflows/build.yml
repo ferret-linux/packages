@@ -407,8 +407,9 @@ jobs:
             gh workflow run builder.yml -R itzNOELdev/anarchy --ref main
           fi
 
-      # Assets the manifest no longer names, once they are a day old: the
-      # metadata that named them was replaced at least a run ago.
+      # Assets neither this run's manifest nor the last one names, once they
+      # are a day old: the repodata that named them was replaced at least a
+      # run ago.
       - name: Prune superseded release assets
         if: ${{ vars.PRUNE_ORPHANS != 'false' }}
         env:
@@ -419,7 +420,7 @@ jobs:
           gh api --paginate "repos/${{ github.repository }}/releases/$release_id/assets" \
             --jq '.[] | {name, created_at}' | jq -s . > state/assets.json
           python3 .github/scripts/resolve.py prune --manifest state/manifest.json \
-            --assets-json state/assets.json > state/prune.txt
+            --previous state/previous.json --assets-json state/assets.json > state/prune.txt
           [[ -s state/prune.txt ]] || { echo "no superseded assets"; exit 0; }
           echo "pruning:"
           cat state/prune.txt

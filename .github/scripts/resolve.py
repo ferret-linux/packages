@@ -385,14 +385,16 @@ def rpm_name_of(filename):
     return stem.rsplit("-", 2)[0]
 
 
-def prune_list(manifest, assets, now, age_days=1):
-    """Release assets no manifest entry names that are older than age_days.
+def prune_list(manifest, assets, now, previous=None, age_days=1):
+    """Release assets that neither this manifest nor the previous one names,
+    older than age_days.
 
-    The metadata that last named one was replaced at least a run ago. Only
-    files of packages the manifest has an entry for go: a package whose
-    first build failed has none, and its old file is still the one served."""
+    The repodata that last named one was replaced at least a run ago, so no
+    client still reading it can ask for the file. Only files of packages the
+    manifest has an entry for go: a package whose first build failed has
+    none, and its old file is still the one served."""
     from datetime import datetime, timedelta
-    keep = set(all_assets(manifest))
+    keep = set(all_assets(manifest)) | set(all_assets(previous or {}))
     known = set()
     for e in manifest["packages"].values():
         known.update(name for name, *_ in e.get("rpms", []))
@@ -488,7 +490,8 @@ def cmd_prune(args):
     from datetime import datetime, timezone
     manifest = json.loads(Path(args.manifest).read_text())
     assets = json.loads(Path(args.assets_json).read_text())
-    for name in prune_list(manifest, assets, datetime.now(timezone.utc)):
+    previous = _load_manifest(args.previous) if args.previous else None
+    for name in prune_list(manifest, assets, datetime.now(timezone.utc), previous):
         print(name)
 
 
@@ -525,6 +528,7 @@ def main(argv=None):
     p = sub.add_parser("prune")
     p.add_argument("--manifest", required=True)
     p.add_argument("--assets-json", required=True)
+    p.add_argument("--previous")
     p.set_defaults(func=cmd_prune)
     args = ap.parse_args(argv)
     args.func(args)

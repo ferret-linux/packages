@@ -243,6 +243,18 @@ class Finalize(unittest.TestCase):
         now = datetime(2026, 12, 16, 0, 0, tzinfo=timezone.utc)
         self.assertEqual(r.prune_list(manifest, assets, now), ["a-1-2.mink.fc45.noarch.22222222.rpm"])
 
+    def test_prune_waits_a_run_after_the_last_reference(self):
+        # The live repodata named a-1-2 until this run: a client that fetched
+        # it just before may still download that file.
+        from datetime import datetime, timezone
+        entry = {"rpms": [["a", "1", "noarch", ""]], "republish": {}}
+        manifest = {"version": 1, "packages": {"a": dict(entry, assets={"a-1-3.mink.fc45.noarch.rpm": "a-1-3.x.rpm"})}}
+        previous = {"version": 1, "packages": {"a": dict(entry, assets={"a-1-2.mink.fc45.noarch.rpm": "a-1-2.mink.fc45.noarch.rpm"})}}
+        assets = [{"name": "a-1-2.mink.fc45.noarch.rpm", "created_at": "2026-12-01T00:00:00Z"},
+                  {"name": "a-1-1.mink.fc45.noarch.rpm", "created_at": "2026-12-01T00:00:00Z"}]
+        now = datetime(2026, 12, 16, 0, 0, tzinfo=timezone.utc)
+        self.assertEqual(r.prune_list(manifest, assets, now, previous), ["a-1-1.mink.fc45.noarch.rpm"])
+
     def test_prune_keeps_packages_the_manifest_lacks(self):
         # den failed its first build after the move to manifests: it has no
         # entry, and its published file is the only copy in the repo.
