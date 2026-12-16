@@ -33,7 +33,7 @@ log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 
 # repoclosure exits non-zero when it finds anything, so its status alone does
-# not say whether it ran: the marker line does.
+# not say whether it ran: the marker lines and the packages it names do.
 "$container" run --rm "${mounts[@]}" -e BASEURL="$baseurl" "$image" bash -c '
   set -euo pipefail
   dnf install -y -q --setopt=install_weak_deps=False dnf5-plugins >&2
@@ -44,15 +44,20 @@ trap 'rm -f "$log"' EXIT
   dnf config-manager addrepo --id=ferret --set=baseurl="$BASEURL" --set=gpgcheck=0 >&2
   dnf makecache -y -q >&2
   echo "closure: ran"
-  dnf repoclosure --check ferret --newest 2>&1 || true
+  status=0
+  dnf repoclosure --check ferret --newest 2>&1 || status=$?
+  echo "closure: exit $status"
 ' >"$log" || {
   cat "$log" >&2
   exit 1
 }
-grep -qx "closure: ran" "$log" || {
+status=$(sed -n 's/^closure: exit \([0-9]*\)$/\1/p' "$log")
+if ! grep -qx "closure: ran" "$log" || [[ -z $status ]] ||
+  { [[ $status != 0 ]] && ! grep -q '^package: ' "$log"; }; then
+  echo "the closure check did not run:" >&2
   cat "$log" >&2
   exit 1
-}
+fi
 
 # Lines read "package: <name>-<version>-<release>.<arch> from ferret".
 sed -n 's/^package: \(.*\) from .*$/\1/p' "$log" | sed -E 's/-[^-]+-[^-]+$//' | LC_ALL=C sort -u >"$out"
