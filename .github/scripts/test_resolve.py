@@ -178,17 +178,6 @@ class Finalize(unittest.TestCase):
         m, failed = r.finalize(p, {})
         self.assertEqual((failed, m["packages"]), ([], manifest["packages"]))
 
-    def test_finalize_without_content_names(self):
-        name = "qtengine-0.2.4-1.mink.fc45.x86_64.rpm"
-        m, _ = r.finalize(self.plan_for({"qt": describe(**QT)}), {name: "ab" * 32}, content_names=False)
-        self.assertEqual(m["packages"]["qt"]["assets"], {name: name})
-
-    def test_finalize_without_content_names_spells_as_github_serves(self):
-        d = describe(rpms=[("foo", "1.0~rc1", "noarch", "")])
-        name = "foo-1.0~rc1-1.mink.fc45.noarch.rpm"
-        m, _ = r.finalize(self.plan_for({"foo": d}), {name: "ab" * 32}, content_names=False)
-        self.assertEqual(m["packages"]["foo"]["assets"], {name: "foo-1.0.rc1-1.mink.fc45.noarch.rpm"})
-
     def test_prune_list(self):
         from datetime import datetime, timezone
         manifest = {"version": 1, "packages": {"qt": {

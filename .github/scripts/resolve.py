@@ -296,7 +296,7 @@ def asset_name(expected, sha256_hex):
     return f"{served_name(stem)}.{sha256_hex[:8]}.rpm"
 
 
-def finalize(p, rpms, content_names=True):
+def finalize(p, rpms):
     """The manifest this run publishes, and the packages whose build failed.
 
     rpms maps each expected file name the builds produced to its sha256. A
@@ -309,8 +309,7 @@ def finalize(p, rpms, content_names=True):
             continue
         if all(name in rpms for name in v["expected"]):
             e = dict(v["entry"])
-            e["assets"] = {name: asset_name(name, rpms[name]) if content_names else served_name(name)
-                           for name in v["expected"]}
+            e["assets"] = {name: asset_name(name, rpms[name]) for name in v["expected"]}
             e.setdefault("closure_ok", True)
             packages[key] = e
             continue
@@ -402,7 +401,7 @@ def cmd_finalize(args):
     expected = {name for v in p["packages"].values() if v["action"] == "build" for name in v["expected"]}
     for extra in sorted(rpms.keys() - expected):
         print(f"warning: {extra} was built but not planned; leaving it out", file=sys.stderr)
-    manifest, failed = finalize(p, rpms, content_names=not args.no_content_names)
+    manifest, failed = finalize(p, rpms)
     for e in manifest["packages"].values():
         for name, asset in e.get("assets", {}).items():
             if (rpms_dir / name).exists() and name != asset:
@@ -441,7 +440,6 @@ def main(argv=None):
     p.add_argument("--plan", required=True)
     p.add_argument("--rpms", required=True)
     p.add_argument("--out", required=True)
-    p.add_argument("--no-content-names", action="store_true")
     p.set_defaults(func=cmd_finalize)
     p = sub.add_parser("assets")
     p.add_argument("--manifest", required=True)
