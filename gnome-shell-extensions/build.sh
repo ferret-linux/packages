@@ -341,6 +341,10 @@ for entry in "${EXTENSIONS[@]}"; do
     fi
 done
 
+# A description missing an extension would drop it from the repo.
+if [[ $MODE == "describe" ]] && ((${#FAILED[@]} > 0)); then
+    die "could not describe ${FAILED[*]}"
+fi
 describe_done
 
 # 6 — Sanitize filenames in /output (strip RPM epoch/version chars that
