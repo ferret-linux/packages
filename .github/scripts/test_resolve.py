@@ -1,0 +1,143 @@
+"""Unit tests for resolve.py: python3 -m unittest discover -s .github/scripts"""
+
+import unittest
+
+import resolve as r
+
+DIST = ".fc45"
+
+
+def describe(rpms=(), republish=None, source=("git:x@1",), links=None, recipe="r1", helpers=1):
+    lines = [f"recipe\t{recipe}", f"helpers\t{helpers}", f"dist\t{DIST}"]
+    lines += [f"rpm\t{n}\t{v}\t{a}\t{i}" for n, v, a, i in rpms]
+    lines += [f"republish\t{f}\t{p}" for f, p in (republish or {}).items()]
+    lines += [f"source\t{s}" for s in source]
+    lines += [f"link\t{n}\t{v}" for n, v in (links or {}).items()]
+    return r.parse_describe("\n".join(lines) + "\n")
+
+
+QT = dict(rpms=[("qtengine", "0.2.4", "x86_64", "")], links={"qt6-qtbase-devel": "6.11.2"})
+
+
+def entry_for(d, n, assets=None):
+    """The manifest entry a previous run would have written for d at n."""
+    names = r.expected_names(d, n)
+    e = r.entry(d, n)
+    e["assets"] = assets or {name: name for name in names}
+    e["reasons"] = []
+    e["closure_ok"] = True
+    return e
+
+
+def plan_one(d, manifest_entry=None, published=(), forced=(), broken=(), manifest=True):
+    m = {"version": 1, "packages": {"pkg": manifest_entry}} if manifest_entry else None
+    if manifest and m is None:
+        m = {"version": 1, "packages": {}}
+    return r.plan(m, {"pkg": d}, list(published), set(forced), set(broken))["packages"]["pkg"]
+
+
+class Versions(unittest.TestCase):
+    def test_rpmvercmp(self):
+        self.assertEqual(r.rpmvercmp("6.12.1", "6.11.2"), 1)
+        self.assertEqual(r.rpmvercmp("1.0~rc1", "1.0"), -1)
+        self.assertEqual(r.rpmvercmp("1.0^git1", "1.0"), 1)
+        self.assertEqual(r.rpmvercmp("0.2.4", "0.2.4"), 0)
+        self.assertEqual(r.rpmvercmp("1.10", "1.9"), 1)
+        self.assertEqual(r.rpmvercmp("1.0a", "1.0"), 1)
+
+    def test_release(self):
+        self.assertEqual(r.release(3, ""), "3.mink")
+        self.assertEqual(r.release(1, "20261216git31e0a30"), "1.20261216git31e0a30.mink")
+
+    def test_expected_names_sanitized(self):
+        d = describe(rpms=[("foo", "1:2.0^git1", "x86_64", "")], republish={"bar-1-1.fc45.noarch.rpm": "p"})
+        self.assertEqual(r.expected_names(d, 2), ["foo-2.0-git1-2.mink.fc45.x86_64.rpm", "bar-1-1.fc45.noarch.rpm"])
+
+
+class Plan(unittest.TestCase):
+    def test_new_package_builds_at_1(self):
+        p = plan_one(describe(**QT), manifest=False)
+        self.assertEqual((p["action"], p["n"], p["reasons"]), ("build", 1, ["new package"]))
+        self.assertEqual(p["expected"], ["qtengine-0.2.4-1.mink.fc45.x86_64.rpm"])
+
+    def test_unchanged_keeps(self):
+        d = describe(**QT)
+        prev = entry_for(d, 2)
+        p = plan_one(d, prev)
+        self.assertEqual(p["action"], "keep")
+        self.assertEqual(p["expected"], list(prev["assets"]))
+        self.assertEqual(p["entry"], prev)
+
+    def test_library_moved(self):
+        prev = entry_for(describe(**QT), 2)
+        p = plan_one(describe(rpms=QT["rpms"], links={"qt6-qtbase-devel": "6.12.1"}), prev)
+        self.assertEqual((p["action"], p["n"]), ("build", 3))
+        self.assertEqual(p["reasons"], ["library moved: qt6-qtbase-devel 6.11.2 → 6.12.1"])
+
+    def test_new_version_resets_n(self):
+        prev = entry_for(describe(**QT), 4)
+        p = plan_one(describe(rpms=[("qtengine", "0.2.5", "x86_64", "")], links=QT["links"]), prev)
+        self.assertEqual((p["action"], p["n"]), ("build", 1))
+        self.assertEqual(p["reasons"], ["new upstream version: qtengine 0.2.4 → 0.2.5"])
+
+    def test_upstream_bytes_changed(self):
+        f = "docker-ce-29.1.0-1.fc45.x86_64.rpm"
+        prev = entry_for(describe(republish={f: "aaa"}), 0)
+        p = plan_one(describe(republish={f: "bbb"}), prev)
+        self.assertEqual((p["action"], p["reasons"]), ("build", [f"upstream bytes changed: {f}"]))
+        self.assertEqual(p["expected"], [f])
+
+    def test_recipe_changed(self):
+        prev = entry_for(describe(**QT), 1)
+        p = plan_one(describe(**QT, recipe="r2"), prev)
+        self.assertEqual((p["action"], p["n"], p["reasons"]), ("build", 2, ["recipe changed"]))
+
+    def test_source_changed(self):
+        prev = entry_for(describe(**QT, source=("anarchy:den=aaa",)), 1)
+        p = plan_one(describe(**QT, source=("anarchy:den=bbb",)), prev)
+        self.assertEqual(p["reasons"], ["pin moved"])
+        prev = entry_for(describe(**QT, source=("tarball:u@sha256:1",)), 1)
+        p = plan_one(describe(**QT, source=("tarball:u@sha256:2",)), prev)
+        self.assertEqual(p["reasons"], ["source changed"])
+
+    def test_forced(self):
+        d = describe(**QT)
+        p = plan_one(d, entry_for(d, 1), forced={"pkg"})
+        self.assertEqual((p["action"], p["n"], p["reasons"]), ("build", 2, ["forced"]))
+
+    def test_migration_n_from_published(self):
+        p = plan_one(describe(**QT), manifest=False, published=["qtengine-0.2.4-2.mink.fc45.x86_64.rpm"])
+        self.assertEqual(p["n"], 3)
+
+    def test_stale_manifest_floor(self):
+        prev = entry_for(describe(**QT), 3)
+        published = ["qtengine-0.2.4-4.mink.fc45.x86_64.1a2b3c4d.rpm"]
+        p = plan_one(describe(rpms=QT["rpms"], links={"qt6-qtbase-devel": "6.12.1"}), prev, published)
+        self.assertEqual(p["n"], 5)
+
+    def test_floor_ignores_longer_names(self):
+        p = plan_one(describe(**QT), manifest=False, published=["qtengine-qt5-0.2.4-9.mink.fc45.x86_64.rpm"])
+        self.assertEqual(p["n"], 1)
+
+    def test_version_backwards_holds(self):
+        prev = entry_for(describe(rpms=[("try", "1.10.1", "noarch", "")]), 2)
+        p = plan_one(describe(rpms=[("try", "1.10.0", "noarch", "")]), prev)
+        self.assertEqual(p["action"], "hold")
+        self.assertEqual(p["reasons"], ["upstream version went backwards: try 1.10.1 → 1.10.0"])
+        self.assertEqual(p["entry"], prev)
+        self.assertEqual(p["expected"], list(prev["assets"]))
+
+    def test_republish_only_has_no_n(self):
+        p = plan_one(describe(republish={"a-1-1.fc45.noarch.rpm": "x"}), manifest=False)
+        self.assertEqual(p["n"], 0)
+
+    def test_matrix_lists_builds(self):
+        d = describe(**QT)
+        m = {"version": 1, "packages": {"kept": entry_for(d, 1)}}
+        out = r.plan(m, {"kept": d, "new": describe(rpms=[("try", "1", "noarch", "")])}, [], set(), set())
+        self.assertEqual(r.matrix(out), {"include": [
+            {"package": "new", "release_n": 1, "expected": ["try-1-1.mink.fc45.noarch.rpm"]}]})
+
+
+if __name__ == "__main__":
+    unittest.main()
