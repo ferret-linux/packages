@@ -318,8 +318,10 @@ def matrix(p):
 # --- publishing -------------------------------------------------------------
 
 def served_name(name):
-    """A file name as GitHub serves it once uploaded: it turns ~ into ."""
-    return name.replace("~", ".")
+    """A file name as GitHub serves it once uploaded: it turns ~ and + into .
+
+    (NVIDIA's libnccl releases read "1+cuda13.5".)"""
+    return name.replace("~", ".").replace("+", ".")
 
 
 def asset_name(expected, sha256_hex):

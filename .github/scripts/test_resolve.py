@@ -146,6 +146,8 @@ class Finalize(unittest.TestCase):
     def test_asset_name(self):
         self.assertEqual(r.asset_name("foo-1.0~rc1-1.mink.fc45.x86_64.rpm", "1a2b3c4d99"),
                          "foo-1.0.rc1-1.mink.fc45.x86_64.1a2b3c4d.rpm")
+        self.assertEqual(r.asset_name("libnccl-2.32.7-1+cuda13.5.x86_64.rpm", "1a2b3c4d99"),
+                         "libnccl-2.32.7-1.cuda13.5.x86_64.1a2b3c4d.rpm")
 
     def test_finalize_build(self):
         d = describe(**QT)

@@ -13,6 +13,7 @@
 # =============================================================================
 set -euo pipefail
 
+shopt -s inherit_errexit
 (($# == 2)) || {
   echo "usage: $0 <ferret-repo-url-or-dir> <out-file>" >&2
   exit 2
@@ -34,10 +35,11 @@ trap 'rm -f "$log"' EXIT
 
 # repoclosure exits non-zero when it finds anything, so its status alone does
 # not say whether it ran: the marker lines and the packages it names do.
+# shellcheck disable=SC2016 # the script runs, and expands, inside the container
 "$container" run --rm "${mounts[@]}" -e BASEURL="$baseurl" "$image" bash -c '
   set -euo pipefail
   dnf install -y -q --setopt=install_weak_deps=False dnf5-plugins >&2
-  for file in fedora-multimedia fedora-cdrtools; do
+  for file in fedora-multimedia fedora-cdrtools fedora-nvidia; do
     dnf config-manager addrepo --from-repofile="https://negativo17.org/repos/$file.repo" >&2
   done
   dnf config-manager addrepo --from-repofile=https://ferret-linux.github.io/repo/ferret-kmods.repo >&2
