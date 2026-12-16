@@ -1,0 +1,48 @@
+#!/bin/bash
+# Runs the fixture recipes through run-recipe.sh in the build container and
+# checks what lib.sh describes and builds. Needs docker or podman (CONTAINER)
+# and the network.
+set -uo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+scripts=$(dirname "$here")
+container=${CONTAINER:-docker}
+image=${BUILD_IMAGE:-quay.io/fedora/fedora-bootc:latest}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export RECIPES="$here/fixtures"
+failures=0
+
+check() {
+  local name=$1
+  shift
+  if "$@"; then
+    echo "ok - $name"
+  else
+    echo "not ok - $name"
+    failures=$((failures + 1))
+  fi
+}
+
+"$scripts/run-recipe.sh" describe hello "$work/describe" >"$work/describe.log" 2>&1 || cat "$work/describe.log" >&2
+d="$work/describe/describe.tsv"
+check "describe records the recipe's hash" grep -qP '^recipe\t[0-9a-f]{64}$' "$d"
+check "describe lists the built RPM with its info" grep -qxP 'rpm\thello\t1\.0\tnoarch\tfixture' "$d"
+check "describe resolves a linked -devel package, provides included" grep -qP '^link\t\S*zlib\S*-devel\t\S+$' "$d"
+check "describe leaves build tools out" bash -c "! grep -q '^link.rpm-build' '$d'"
+check "describe names the helper version and dist" bash -c "grep -qxP 'helpers\t1' '$d' && grep -qP '^dist\t\.fc[0-9]+$' '$d'"
+check "describe records the source" grep -qxP 'source\tgit:fixture@0000000' "$d"
+
+RELEASE_N=3 "$scripts/run-recipe.sh" build hello "$work/build" >"$work/build.log" 2>&1 || cat "$work/build.log" >&2
+built=$(cd "$work/build" 2>/dev/null && ls)
+check "build writes exactly the RPM at the release it was given" \
+  bash -c "[[ '$built' =~ ^hello-1\.0-3\.fixture\.mink\.fc[0-9]+\.noarch\.rpm$ ]]"
+
+"$scripts/run-recipe.sh" describe republish "$work/republish" >"$work/republish.log" 2>&1 || cat "$work/republish.log" >&2
+check "republish names the upstream file and its pkgid" \
+  grep -qP '^republish\ttzdata-\S+\.noarch\.rpm\t[0-9a-f]{64}$' "$work/republish/describe.tsv"
+
+check "an unknown mode is refused" bash -c "! '$container' run --rm -v '$scripts:/helpers:ro' -v '$here/fixtures:/repo:ro' \
+  -e FERRET_LIB=/helpers/lib.sh '$image' bash /repo/hello/build.sh bogus >/dev/null 2>&1"
+
+exit $((failures > 0))
