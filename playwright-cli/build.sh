@@ -11,7 +11,7 @@ set -euo pipefail
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
-VERSION=0.1.26
+VERSION=$(npm_latest @playwright/cli)
 
 rm -rf /root
 mkdir -p /root/

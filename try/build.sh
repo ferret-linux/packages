@@ -10,8 +10,9 @@ set -euo pipefail
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
-VERSION=1.10.1
 URL=https://github.com/tobi/try
+# try tags its releases without publishing them as GitHub releases.
+VERSION=$(git_latest_tag "$URL.git")
 
 rm -rf /root
 mkdir -p /root/

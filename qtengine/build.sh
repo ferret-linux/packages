@@ -11,8 +11,8 @@ set -euo pipefail
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
-VERSION=0.2.4
 URL=https://github.com/kossLAN/qtengine
+VERSION=$(gh_latest_release kossLAN/qtengine)
 
 rm -rf /root
 mkdir -p /root/

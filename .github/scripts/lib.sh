@@ -29,6 +29,7 @@
 #    dnf_pkgid PKG                           upstream's checksum of what dnf resolves
 #    fetch_tarball URL DEST                  download, recording its sha256
 #    describe_git_tag URL TAG                record the commit a tag points at
+#    git_latest_tag URL                      the highest version tag, without v
 #    gh_latest_release OWNER/REPO            latest GitHub release, no leading v
 #    npm_latest PACKAGE                      npm's latest version
 #    mink_release [INFO]                     the Release: field (build mode)
@@ -233,6 +234,19 @@ gh_latest_release() {
 }
 
 # npm_latest PACKAGE
+# git_latest_tag URL
+# Prints the highest plain version tag (v1.2.3 or 1.2.3, no pre-release
+# suffix) in the repository at URL, without its v: for projects that tag
+# releases without publishing them as GitHub releases.
+git_latest_tag() {
+  local tags tag
+  command -v git >/dev/null || dnf install -y -q --setopt=install_weak_deps=False git-core >&2
+  tags=$(git ls-remote --tags --refs "$1") || die "cannot list tags of $1"
+  tag=$(sed 's|.*refs/tags/||' <<<"$tags" | grep -E '^v?[0-9]+(\.[0-9]+)*$' | sort -V | tail -1) || true
+  [[ -n $tag ]] || die "$1 has no version tag"
+  printf '%s\n' "${tag#v}"
+}
+
 npm_latest() {
   local version
   version=$(curl -fsSL --retry 3 "https://registry.npmjs.org/${1//\//%2f}" | jq -r '."dist-tags".latest // empty') ||

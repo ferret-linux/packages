@@ -10,8 +10,8 @@ set -euo pipefail
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
-VERSION=0.11.0
 URL=https://github.com/tobi/disktree
+VERSION=$(gh_latest_release tobi/disktree)
 
 rm -rf /root
 mkdir -p /root/

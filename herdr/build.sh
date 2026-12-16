@@ -9,8 +9,8 @@ set -euo pipefail
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
-VERSION=0.9.5
 URL=https://github.com/herdrdev/herdr
+VERSION=$(gh_latest_release herdrdev/herdr)
 
 rm -rf /root
 mkdir -p /root/
