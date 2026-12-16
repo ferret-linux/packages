@@ -139,5 +139,61 @@ class Plan(unittest.TestCase):
             {"package": "new", "release_n": 1, "expected": ["try-1-1.mink.fc45.noarch.rpm"]}]})
 
 
+class Finalize(unittest.TestCase):
+    def plan_for(self, describes, manifest=None):
+        return r.plan(manifest, describes, [], set(), set())
+
+    def test_asset_name(self):
+        self.assertEqual(r.asset_name("foo-1.0~rc1-1.mink.fc45.x86_64.rpm", "1a2b3c4d99"),
+                         "foo-1.0.rc1-1.mink.fc45.x86_64.1a2b3c4d.rpm")
+
+    def test_finalize_build(self):
+        d = describe(**QT)
+        p = self.plan_for({"qt": d})
+        name = "qtengine-0.2.4-1.mink.fc45.x86_64.rpm"
+        m, failed = r.finalize(p, {name: "ab" * 32})
+        e = m["packages"]["qt"]
+        self.assertEqual(failed, [])
+        self.assertEqual((e["fingerprint"], e["n"]), (r.fingerprint(d), 1))
+        self.assertEqual(e["assets"], {name: "qtengine-0.2.4-1.mink.fc45.x86_64.abababab.rpm"})
+        self.assertEqual(e["reasons"], ["new package"])
+
+    def test_finalize_failed_build_keeps_previous(self):
+        old = describe(**QT)
+        prev = entry_for(old, 2)
+        manifest = {"version": 1, "packages": {"qt": prev}}
+        p = self.plan_for({"qt": describe(rpms=QT["rpms"], links={"qt6-qtbase-devel": "6.12.1"})}, manifest)
+        m, failed = r.finalize(p, {})
+        self.assertEqual(failed, ["qt"])
+        self.assertEqual(m["packages"]["qt"], prev)
+
+    def test_finalize_new_package_failed_dropped(self):
+        m, failed = r.finalize(self.plan_for({"qt": describe(**QT)}), {})
+        self.assertEqual((failed, m["packages"]), (["qt"], {}))
+
+    def test_finalize_keep_and_hold_copy_previous(self):
+        kept, held = describe(**QT), describe(rpms=[("try", "1.10.1", "noarch", "")])
+        manifest = {"version": 1, "packages": {"kept": entry_for(kept, 1), "held": entry_for(held, 2)}}
+        p = self.plan_for({"kept": kept, "held": describe(rpms=[("try", "1.10.0", "noarch", "")])}, manifest)
+        m, failed = r.finalize(p, {})
+        self.assertEqual((failed, m["packages"]), ([], manifest["packages"]))
+
+    def test_finalize_without_content_names(self):
+        name = "qtengine-0.2.4-1.mink.fc45.x86_64.rpm"
+        m, _ = r.finalize(self.plan_for({"qt": describe(**QT)}), {name: "ab" * 32}, content_names=False)
+        self.assertEqual(m["packages"]["qt"]["assets"], {name: name})
+
+    def test_prune_list(self):
+        from datetime import datetime, timezone
+        manifest = {"version": 1, "packages": {"qt": {"assets": {"a.rpm": "a.11111111.rpm"}}}}
+        assets = [
+            {"name": "a.11111111.rpm", "created_at": "2026-12-01T00:00:00Z"},
+            {"name": "old.22222222.rpm", "created_at": "2026-12-14T00:00:00Z"},
+            {"name": "new.33333333.rpm", "created_at": "2026-12-15T22:00:00Z"},
+        ]
+        now = datetime(2026, 12, 16, 0, 0, tzinfo=timezone.utc)
+        self.assertEqual(r.prune_list(manifest, assets, now), ["old.22222222.rpm"])
+
+
 if __name__ == "__main__":
     unittest.main()

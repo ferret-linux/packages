@@ -280,6 +280,60 @@ def matrix(p):
     return {"include": rows}
 
 
+# --- publishing -------------------------------------------------------------
+
+def asset_name(expected, sha256_hex):
+    """The release asset for a signed file: its name plus its content hash.
+
+    A rebuild never overwrites a file the live metadata still names, and the
+    name is spelled as GitHub serves it (it turns ~ into .)."""
+    stem = expected[:-len(".rpm")] if expected.endswith(".rpm") else expected
+    return f"{stem.replace('~', '.')}.{sha256_hex[:8]}.rpm"
+
+
+def finalize(p, rpms, content_names=True):
+    """The manifest this run publishes, and the packages whose build failed.
+
+    rpms maps each expected file name the builds produced to its sha256. A
+    failed build keeps the package's previous entry; a new one is left out."""
+    previous = (p.get("previous") or {}).get("packages", {})
+    packages, failed = {}, []
+    for key, v in sorted(p["packages"].items()):
+        if v["action"] != "build":
+            packages[key] = v["entry"]
+            continue
+        if all(name in rpms for name in v["expected"]):
+            e = dict(v["entry"])
+            e["assets"] = {name: asset_name(name, rpms[name]) if content_names else name
+                           for name in v["expected"]}
+            e.setdefault("closure_ok", True)
+            packages[key] = e
+            continue
+        failed.append(key)
+        if key in previous:
+            packages[key] = previous[key]
+    return {"version": 1, "packages": packages}, failed
+
+
+def all_assets(manifest):
+    return sorted({a for e in manifest.get("packages", {}).values() for a in e.get("assets", {}).values()})
+
+
+def prune_list(manifest, assets, now, age_days=1):
+    """Release assets no manifest entry names that are older than age_days.
+
+    The metadata that last named one was replaced at least a run ago."""
+    from datetime import datetime, timedelta
+    keep = set(all_assets(manifest))
+    cutoff = now - timedelta(days=age_days)
+    doomed = []
+    for a in assets:
+        created = datetime.fromisoformat(a["created_at"].replace("Z", "+00:00"))
+        if a["name"].endswith(".rpm") and a["name"] not in keep and created < cutoff:
+            doomed.append(a["name"])
+    return sorted(doomed)
+
+
 # --- command line -----------------------------------------------------------
 
 def _lines(path):
@@ -313,6 +367,45 @@ def cmd_plan(args):
         print(f"{v['action']:5} {key}{detail}")
 
 
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def cmd_finalize(args):
+    p = json.loads(Path(args.plan).read_text())
+    rpms_dir = Path(args.rpms)
+    rpms = {f.name: _sha256(f) for f in sorted(rpms_dir.glob("*.rpm"))}
+    expected = {name for v in p["packages"].values() if v["action"] == "build" for name in v["expected"]}
+    for extra in sorted(rpms.keys() - expected):
+        print(f"warning: {extra} was built but not planned; leaving it out", file=sys.stderr)
+    manifest, failed = finalize(p, rpms, content_names=not args.no_content_names)
+    if not args.no_content_names:
+        for e in manifest["packages"].values():
+            for name, asset in e.get("assets", {}).items():
+                if (rpms_dir / name).exists() and name != asset:
+                    (rpms_dir / name).rename(rpms_dir / asset)
+    Path(args.out).write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+    for key in failed:
+        print(f"failed: {key}", file=sys.stderr)
+
+
+def cmd_assets(args):
+    for name in all_assets(json.loads(Path(args.manifest).read_text())):
+        print(name)
+
+
+def cmd_prune(args):
+    from datetime import datetime, timezone
+    manifest = json.loads(Path(args.manifest).read_text())
+    assets = json.loads(Path(args.assets_json).read_text())
+    for name in prune_list(manifest, assets, datetime.now(timezone.utc)):
+        print(name)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="command", required=True)
@@ -325,6 +418,19 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--matrix", required=True)
     p.set_defaults(func=cmd_plan)
+    p = sub.add_parser("finalize")
+    p.add_argument("--plan", required=True)
+    p.add_argument("--rpms", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--no-content-names", action="store_true")
+    p.set_defaults(func=cmd_finalize)
+    p = sub.add_parser("assets")
+    p.add_argument("--manifest", required=True)
+    p.set_defaults(func=cmd_assets)
+    p = sub.add_parser("prune")
+    p.add_argument("--manifest", required=True)
+    p.add_argument("--assets-json", required=True)
+    p.set_defaults(func=cmd_prune)
     args = ap.parse_args(argv)
     args.func(args)
 
