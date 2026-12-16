@@ -1,0 +1,104 @@
+#!/bin/bash
+# =============================================================================
+#  voxtype/build.sh — Voxtype push-to-talk dictation, from source
+#
+#  Built with upstream's own Fedora spec (packaging/rpm/voxtype.spec in the
+#  release), so its flags, features and file layout are upstream's: an AVX2
+#  CPU daemon and a Vulkan daemon (whisper.cpp built in), the Parakeet/Cohere
+#  GGUF workers for both, the OSD and meetings windows, man pages,
+#  completions and the user service. Release profile: fat LTO, one codegen
+#  unit, opt-level 3; x86-64-v3 (Haswell) floor with an ISA check.
+#
+#  One change: /usr/bin/voxtype is a packaged link to the Vulkan daemon.
+#  Upstream creates it at install time pointing at the CPU daemon, for
+#  `voxtype setup gpu --enable` to repoint, which cannot write /usr on a bootc
+#  system. The Vulkan daemon runs on the CPU when there is no GPU, and works on
+#  AMD, Intel and NVIDIA GPUs; /usr/lib/voxtype/voxtype-avx2 stays for the rare
+#  old GPU it cannot use (see `voxtype setup gpu --status`).
+# =============================================================================
+set -euo pipefail
+
+shopt -s inherit_errexit
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
+
+URL=https://github.com/peteonrails/voxtype
+WORKDIR=$(mktemp -d /tmp/voxtype.XXXXXX)
+
+dnf install -y -q --setopt=install_weak_deps=False rpm-build
+
+# 1 — Source and upstream's spec
+# =============================================================================
+VERSION=$(gh_latest_release peteonrails/voxtype)
+TAG="v$VERSION"
+RPMBUILD="$WORKDIR/rpmbuild"
+mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+TARBALL="$RPMBUILD/SOURCES/voxtype-$VERSION.tar.gz"
+fetch_tarball "$URL/archive/refs/tags/$TAG.tar.gz" "$TARBALL"
+SPEC="$RPMBUILD/SPECS/voxtype.spec"
+tar -xzOf "$TARBALL" "voxtype-$VERSION/packaging/rpm/voxtype.spec" >"$SPEC" ||
+    die "the release has no packaging/rpm/voxtype.spec"
+SPEC_VERSION=$(rpmspec -q --srpm --qf '%{version}\n' "$SPEC")
+[[ $SPEC_VERSION == "$VERSION" ]] || die "upstream's spec is for $SPEC_VERSION, not $VERSION"
+ok "voxtype $TAG"
+
+# 2 — Build dependencies: the spec's own (-devel versions are recorded)
+# =============================================================================
+DEPS=$(rpmspec -q --buildrequires "$SPEC")
+mapfile -t DEPS <<<"$DEPS"
+((${#DEPS[@]} > 5)) || die "cannot read the spec's BuildRequires"
+build_deps "${DEPS[@]}"
+
+PKGS=$(rpmspec -q --qf '%{name}\n' "$SPEC")
+mapfile -t PKGS <<<"$PKGS"
+for pkg in "${PKGS[@]}"; do
+    describe_rpm "$pkg" "$VERSION" "$NVR_ARCH"
+done
+describe_done
+RELEASE=$(mink_release)
+
+# 3 — Adapt the spec (each change is checked: a reworked upstream spec stops
+#     the build instead of building something else)
+# =============================================================================
+edit() {
+    local what=$1 expr=$2
+    local before after
+    before=$(sha256sum "$SPEC")
+    sed -i -E "$expr" "$SPEC"
+    after=$(sha256sum "$SPEC")
+    [[ $after != "$before" ]] || die "spec edit did not apply: $what"
+}
+edit release "s/^Release:.*/Release:        ${RELEASE}%{?dist}/"
+edit "voxtype link" 's|^(ln -s \.\./lib/voxtype/voxtype-osd %\{buildroot\}%\{_bindir\}/voxtype-osd)$|\1\nln -s ../lib/voxtype/voxtype-vulkan %{buildroot}%{_bindir}/voxtype|'
+edit "voxtype file" 's|^%ghost %\{_bindir\}/voxtype$|%{_bindir}/voxtype|'
+ok "Spec adapted"
+
+# 4 — Build
+# =============================================================================
+info "Building (upstream's spec: CPU and Vulkan daemons, workers, OSD, tests)..."
+TIMEFORMAT='[•] rpmbuild: %R s wall, %U s user, %S s system'
+time rpmbuild --define "_topdir $RPMBUILD" -bb "$SPEC" 2>&1 | grep -v '^Wrote:'
+for pkg in "${PKGS[@]}"; do
+    f=$(find "$RPMBUILD/RPMS" -name "$pkg-$VERSION-*.rpm" -print -quit)
+    [[ -f $f ]] || die "$pkg RPM not built"
+    cp "$f" /output/
+done
+
+# 5 — Check and smoke test
+# =============================================================================
+info "Checking the binaries' ISA floor and installing them..."
+dnf install -y -q --setopt=install_weak_deps=False binutils /output/voxtype-*.rpm
+for bin in /usr/lib/voxtype/voxtype-vulkan /usr/lib/voxtype/voxtype-avx2 \
+           /usr/lib/voxtype/voxtype-gguf-worker-vulkan /usr/lib/voxtype/voxtype-gguf-worker; do
+    # No AVX-512 (zmm registers) anywhere: they must run on every AVX2 CPU.
+    DISASM=$(objdump -d --no-show-raw-insn "$bin")
+    [[ $DISASM != *'%zmm'* ]] || die "$bin uses AVX-512"
+done
+TARGET=$(readlink -f /usr/bin/voxtype)
+[[ $TARGET == /usr/lib/voxtype/voxtype-vulkan ]] ||
+    die "/usr/bin/voxtype does not point at the Vulkan daemon"
+voxtype --version
+for f in /output/*.rpm; do
+    rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}  %{SIZE}\n' "$f"
+done
+ok "voxtype RPMs ready"
