@@ -23,7 +23,11 @@ COPR_PACKAGES=(
 TERRA_PACKAGES=(jetbrainsmono-nerd-fonts)
 
 if [[ $MODE == "build" ]]; then
-    find /root -mindepth 1 -delete
+    # /root is a dangling symlink to var/roothome in fedora-bootc: replace it
+    # with a real directory, for the tools that write to $HOME.
+    # shellcheck disable=SC2114
+    rm -rf /root
+    mkdir -p /root/
 fi
 
 # 1 — Repos

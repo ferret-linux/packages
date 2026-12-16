@@ -15,7 +15,14 @@ source "${FERRET_LIB:?}"
 URL=https://github.com/kossLAN/qtengine
 VERSION=$(gh_latest_release kossLAN/qtengine)
 
-find /root -mindepth 1 -delete
+# /root is a dangling symlink to var/roothome in fedora-bootc: replace it
+
+# with a real directory, for the tools that write to $HOME.
+
+# shellcheck disable=SC2114
+
+rm -rf /root
+mkdir -p /root/
 
 WORKDIR=$(mktemp -d)
 trap 'rm -rf "$WORKDIR"' EXIT

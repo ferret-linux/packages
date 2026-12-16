@@ -263,7 +263,7 @@ must succeed.
 <shared ggml flags> <CUDA flags>
 -DWHISPER_BUILD_IS_DEV=OFF -DWHISPER_BUILD_TESTS=OFF
 -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=ON
--DWHISPER_SDL2=ON            # whisper-stream (live captions), whisper-command, whisper-talk-llama (sdl2-compat-devel)
+-DWHISPER_SDL2=ON            # whisper-stream (live captions), whisper-command (sdl2-compat-devel); talk-llama is removed from the examples: it fetches llama.cpp with git at configure time
 -DWHISPER_CURL=ON            # download models by URL
 -DWHISPER_COMMON_FFMPEG=ON   # decode mp3/m4a/… (ffmpeg-devel from negativo17 multimedia, already an image repo)
 ```
@@ -272,7 +272,7 @@ must succeed.
 file transcription and subtitles, an HTTP transcription API for other apps, live captions, and Parakeet.
 🔬 Check whether voxtype's remote backend can use `whisper-server`.
 
-**Binaries:** `whisper-cli`, `whisper-server`, `whisper-stream`, `whisper-command`, `whisper-talk-llama`,
+**Binaries:** `whisper-cli`, `whisper-server`, `whisper-stream`, `whisper-command`,
 `whisper-bench`, `whisper-quantize`, `whisper-vad-speech-segments`, `parakeet-cli`, `parakeet-quantize`. Fedora
 ships none of these.
 - `whisper-download-model` wraps upstream's `download-ggml-model.sh`. That script saves beside itself by default,

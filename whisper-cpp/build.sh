@@ -3,7 +3,7 @@
 #  whisper-cpp/build.sh — whisper.cpp, latest release, every backend
 #
 #    whisper-cpp         whisper-cli, whisper-server, whisper-stream (live
-#                        microphone), whisper-command, whisper-talk-llama,
+#                        microphone), whisper-command,
 #                        whisper-bench, whisper-quantize, VAD, parakeet-cli,
 #                        parakeet-quantize, whisper-download-model; ggml's
 #                        CPU (every x86 level) and Vulkan backends
@@ -60,6 +60,12 @@ RELEASE=$(mink_release)
 tar -xf "$WORKDIR/src.tar.gz" -C "$WORKDIR"
 SRC="$WORKDIR/whisper.cpp-$VERSION"
 [[ -f $SRC/CMakeLists.txt ]] || die "Unexpected archive layout"
+
+# No whisper-talk-llama: it downloads llama.cpp with git while configuring, or
+# links the system llama.cpp, whose ggml would clash with whisper's own.
+grep -qx '        add_subdirectory(talk-llama)' "$SRC/examples/CMakeLists.txt" ||
+    die "examples/CMakeLists.txt no longer adds talk-llama as expected"
+sed -i '/^        add_subdirectory(talk-llama)$/d' "$SRC/examples/CMakeLists.txt"
 
 # 4 — Configure
 # =============================================================================
@@ -173,7 +179,7 @@ URL:            ${URL}
 %description
 whisper.cpp transcribes speech locally: whisper-cli for files (with subtitle
 output), whisper-server (an HTTP transcription API), whisper-stream for live
-captions from the microphone, whisper-talk-llama, parakeet-cli, and tools to
+captions from the microphone, whisper-command, parakeet-cli, and tools to
 benchmark and quantize models. whisper-download-model fetches models. ggml's
 CPU backend is built for every x86 level and picks the best at runtime; the
 Vulkan backend runs on AMD, Intel and NVIDIA GPUs. Install whisper-cpp-nvidia
