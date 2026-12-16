@@ -6,19 +6,11 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 VERSION=0.9.5
-RELEASE=1.mink
 URL=https://github.com/herdrdev/herdr
-
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-emit_nvr herdr "$VERSION" "$RELEASE" "$NVR_ARCH"
-nvr_done
 
 rm -rf /root
 mkdir -p /root/
@@ -29,10 +21,13 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # 1 — Source
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False rpm-build cargo rust gcc zig
+build_deps rpm-build cargo rust gcc zig
 
 info "Downloading herdr ${VERSION}..."
-curl -fsSL "$URL/archive/refs/tags/v${VERSION}.tar.gz" -o "$WORKDIR/src.tar.gz"
+fetch_tarball "$URL/archive/refs/tags/v${VERSION}.tar.gz" "$WORKDIR/src.tar.gz"
+describe_rpm herdr "$VERSION" "$NVR_ARCH"
+describe_done
+RELEASE=$(mink_release)
 tar -xf "$WORKDIR/src.tar.gz" -C "$WORKDIR"
 SRC="$WORKDIR/herdr-${VERSION}"
 [[ -f "$SRC/Cargo.toml" ]] || die "Unexpected archive layout"
@@ -41,7 +36,8 @@ SRC="$WORKDIR/herdr-${VERSION}"
 # =============================================================================
 info "Building herdr..."
 export CARGO_HOME="$WORKDIR/cargo-home" CARGO_TARGET_DIR="$WORKDIR/target"
-export ZIG="$(command -v zig)" ZIG_GLOBAL_CACHE_DIR="$WORKDIR/zig-cache"
+ZIG=$(command -v zig)
+export ZIG ZIG_GLOBAL_CACHE_DIR="$WORKDIR/zig-cache"
 cargo build --release --locked --manifest-path "$SRC/Cargo.toml"
 BINARY="$CARGO_TARGET_DIR/release/herdr"
 [[ -x "$BINARY" ]] || die "herdr was not built"

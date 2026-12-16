@@ -11,16 +11,10 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
-RELEASE=1.mink
-
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -51,24 +45,18 @@ ok "NVIDIA repo ready"
 
 # 3 — Download official RPMs + full runtime dependency closure
 # =============================================================================
-if (( NVR_MODE )); then
-    URL="$(dnf download --url nvidia-container-toolkit 2>/dev/null | head -1)"
-    FILE="${URL##*/}"
-    FILE="${FILE%%\?*}"
-    VERSION="$(printf '%s' "$FILE" | sed -E 's/^nvidia-container-toolkit-([^-]+)-.*$/\1/')"
-    [[ -n "$VERSION" ]] || die "Could not determine toolkit version from $FILE"
-    emit_dnf_urls nvidia-container-toolkit nvidia-container-toolkit-base \
-        libnvidia-container-tools libnvidia-container1
-    emit_nvr "nvidia-container-toolkit-selinux" "$VERSION" "$RELEASE" "noarch"
-    nvr_done
-fi
+VERSION=$(dnf repoquery -q --latest-limit=1 --arch x86_64 --qf '%{version}\n' nvidia-container-toolkit | head -1)
+[[ -n "$VERSION" ]] || die "Could not determine toolkit version"
+ok "Version: $VERSION"
 
-info "Downloading official NVIDIA RPMs..."
-dnf -y -q download --arch x86_64 --destdir /output \
-    nvidia-container-toolkit \
-    nvidia-container-toolkit-base \
-    libnvidia-container-tools \
-    libnvidia-container1
+republish_dnf nvidia-container-toolkit nvidia-container-toolkit-base \
+    libnvidia-container-tools libnvidia-container1
+
+POLICY="$WORKDIR/nvidia-container.pp"
+fetch_tarball https://raw.githubusercontent.com/NVIDIA/dgx-selinux/master/bin/RHEL9/nvidia-container.pp "$POLICY"
+describe_rpm nvidia-container-toolkit-selinux "$VERSION" noarch
+describe_done
+RELEASE=$(mink_release)
 
 for rpm in nvidia-container-toolkit nvidia-container-toolkit-base \
            libnvidia-container-tools libnvidia-container1; do
@@ -77,17 +65,9 @@ for rpm in nvidia-container-toolkit nvidia-container-toolkit-base \
 done
 ok "Downloaded 4 official RPMs"
 
-VERSION="$(rpm -qp /output/nvidia-container-toolkit-[0-9]*.rpm \
-    --queryformat '%{VERSION}' | head -1)"
-[[ -n "$VERSION" ]] || die "Could not determine toolkit version"
-ok "Version: $VERSION"
-
 # 4 — SELinux policy from NVIDIA's official dgx-selinux project
 # =============================================================================
 info "Fetching NVIDIA dgx-selinux policy..."
-POLICY="$WORKDIR/nvidia-container.pp"
-curl -fsSL -o "$POLICY" \
-    https://raw.githubusercontent.com/NVIDIA/dgx-selinux/master/bin/RHEL9/nvidia-container.pp
 curl -fsSL -o "$WORKDIR/LICENSE-dgx-selinux" \
     https://raw.githubusercontent.com/NVIDIA/dgx-selinux/master/LICENSE
 curl -fsSL -o "$WORKDIR/README-dgx-selinux.md" \

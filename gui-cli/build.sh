@@ -4,19 +4,15 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
 
-# 1 — Install dnf5-plugins & enable COPRs
+# 1 — COPRs and vendor repos
 # =============================================================================
 info "Installing dnf5-plugins..."
 dnf install -y dnf5-plugins --setopt=install_weak_deps=False -q
@@ -29,64 +25,33 @@ dnf copr enable -y trixieua/morewaita-icon-theme
 # shell integrations, completions and desktop extensions in one RPM.
 dnf copr enable -y scottames/ghostty
 dnf config-manager addrepo -y --from-repofile=https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo
+rpm --import https://packages.microsoft.com/keys/microsoft.asc
+printf '%s\n' "[code]" "name=Visual Studio Code" "baseurl=https://packages.microsoft.com/yumrepos/vscode" \
+    "enabled=1" "autorefresh=1" "type=rpm-md" "gpgcheck=1" "gpgkey=https://packages.microsoft.com/keys/microsoft.asc" \
+    > /etc/yum.repos.d/vscode.repo
 
-sudo rpm --import https://packages.microsoft.com/keys/microsoft.asc &&
-echo -e "[code]\nname=Visual Studio Code\nbaseurl=https://packages.microsoft.com/yumrepos/vscode\nenabled=1\nautorefresh=1\ntype=rpm-md\ngpgcheck=1\ngpgkey=https://packages.microsoft.com/keys/microsoft.asc" | sudo tee /etc/yum.repos.d/vscode.repo > /dev/null
-
-# 2 — Copr RPMs Download
+# 2 — From the COPRs
 # =============================================================================
-if (( NVR_MODE )); then
-    emit_dnf_urls bazaar topgrade morewaita-icon-theme ghostty
-else
-    info "Downloading packages from COPR..."
-    dnf download bazaar topgrade morewaita-icon-theme ghostty \
-        --destdir /output \
-        --arch x86_64 --arch noarch \
-        -q
-fi
-
+republish_dnf bazaar topgrade morewaita-icon-theme ghostty
 dnf copr disable -y lilay/topgrade
 dnf copr disable -y ublue-os/packages
 dnf copr disable -y scottames/ghostty
 
-# 3 — Terra RPMs Download
-# ==============================================================================
+# 3 — From Terra and the vendor repos
+# =============================================================================
 info "Adding Terra repo..."
 dnf install -y --nogpgcheck \
     --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' \
     terra-release -q
 dnf reinstall -y terra-release -q
-dnf makecache --refresh
+dnf makecache --refresh -q
 ok "Terra repo added"
 
-if (( NVR_MODE )); then
-    emit_dnf_urls \
-        scx-scheds scx-tools brave-origin brave-keyring code starship heroic-games-launcher protonplus hack-nerd-fonts nerdfontssymbolsonly-nerd-fonts \
-        noctalia-greeter \
-        yazi zen-browser
-    nvr_done
-fi
-
-info "Downloading packages from Terra..."
-dnf download \
+republish_dnf \
     scx-scheds scx-tools brave-origin brave-keyring code starship heroic-games-launcher protonplus hack-nerd-fonts nerdfontssymbolsonly-nerd-fonts \
     noctalia-greeter \
-    yazi zen-browser \
-    --destdir /output \
-    --arch x86_64 --arch noarch \
-    -q
+    yazi zen-browser
+describe_done
 
-# 4 — Verity & Fix RPMs
-# ==============================================================================
-
-# Strip epoch prefix (e.g. eza-0:0.23.4-1.fc43.x86_64.rpm → eza-0.23.4-1.fc43.x86_64.rpm)
-for f in /output/*.rpm; do
-    [[ -f "$f" ]] || continue
-    base=${f##*/}
-    clean=${base//:/-}
-    clean=${clean//^/-}
-    [[ "$base" != "$clean" ]] && mv -- "$f" "/output/$clean"
-done
-
-ok "RPM ready:"
+ok "RPMs ready:"
 ls /output/*.rpm

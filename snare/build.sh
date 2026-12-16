@@ -9,17 +9,13 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
 ANARCHY_COMMIT=e9665bb4ce302db4f1cd9a6d5905983f5af75511
-RELEASE=1
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -33,19 +29,22 @@ info "Fetching snare at ${ANARCHY_COMMIT:0:12}..."
 fetch_anarchy "$ANARCHY_COMMIT" "$WORKDIR/anarchy" snare
 SRC="$WORKDIR/anarchy/snare"
 VERSION=$(< "$SRC/VERSION")
-FULL_RELEASE="${RELEASE}.$(anarchy_snapshot "$WORKDIR/anarchy").mink"
-ok "snare ${VERSION}-${FULL_RELEASE}"
+SNAPSHOT=$(anarchy_snapshot "$WORKDIR/anarchy")
+ok "snare ${VERSION} (${SNAPSHOT})"
 
-emit_nvr snare "$VERSION" "$FULL_RELEASE" "$NVR_ARCH"
-nvr_done
+describe_rpm snare "$VERSION" "$NVR_ARCH" "$SNAPSHOT"
 
 # 2 — Build
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False \
+build_deps \
     rpm-build cmake ninja-build gcc-c++ pkgconf-pkg-config \
     qt6-qtbase-devel qt6-qtbase-private-devel layer-shell-qt-devel \
     wayland-devel wayland-protocols-devel libdeflate-devel
+TREES=$(anarchy_trees "$WORKDIR/anarchy" snare)
+describe_source "anarchy:$TREES"
+describe_done
+FULL_RELEASE=$(mink_release "$SNAPSHOT")
 
 info "Building snare..."
 cmake -S "$SRC" -B "$WORKDIR/build" -G Ninja \

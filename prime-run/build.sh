@@ -8,53 +8,29 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
 
-WORKDIR=/tmp/prime-run-build
-rm -rf "$WORKDIR"
-mkdir -p "$WORKDIR"
-
-# 1 — Build dependencies + Terra (build-time only)
+# 1 — Terra (build-time only)
 # =============================================================================
-info "Installing build dependencies..."
-dnf install -y --setopt=install_weak_deps=False -q dnf5-plugins
-ok "Dependencies installed"
-
 info "Adding Terra repo (build-time only)..."
+dnf install -y --setopt=install_weak_deps=False -q dnf5-plugins
 dnf install -y --nogpgcheck \
     --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' \
     terra-release -q
 dnf reinstall -y terra-release -q
-dnf makecache --refresh >/dev/null 2>&1
+dnf makecache --refresh -q
 ok "Terra repo ready"
 
-# 2 — Download + republish
+# 2 — Republish
 # =============================================================================
-if (( NVR_MODE )); then
-    emit_dnf_urls prime-run
-    nvr_done
-fi
+republish_dnf prime-run
+describe_done
 
-info "Downloading prime-run..."
-dnf download -q --arch x86_64 --arch noarch --destdir /output prime-run
-[[ -n "$(find /output -name 'prime-run-*.rpm' -print -quit)" ]] \
-    || die "prime-run RPM not downloaded"
-
-for f in /output/prime-run-*.rpm; do
-    base=${f##*/}
-    clean=${base//:/-}
-    clean=${clean//^/-}
-    [[ "$base" != "$clean" ]] && mv -- "$f" "/output/$clean" || true
-done
 ok "RPM ready:"
 ls -lh /output/*.rpm

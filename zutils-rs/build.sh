@@ -4,19 +4,13 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
-
-RELEASE=1.mink
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 WORKDIR="/tmp/zutils-build"
 mkdir -p "$WORKDIR"
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -24,7 +18,7 @@ fi
 # 1 — Install build dependencies
 # =============================================================================
 info "Installing dependencies..."
-if (( NVR_MODE )); then
+if [[ $MODE == "describe" ]]; then
     dnf install -y wget git curl --setopt=install_weak_deps=False -q
 else
     dnf install -y rustup rpm-build wget musl-gcc musl-devel musl-filesystem musl-libc-static \
@@ -32,7 +26,7 @@ else
         --setopt=install_weak_deps=False -q
 fi
 
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     # — Install latest Go toolchain
     # =============================================================================
     info "[otter] Installing Go toolchain..."
@@ -55,6 +49,10 @@ if ! (( NVR_MODE )); then
 fi
 
 # =============================================================================
+if [[ $MODE == "build" ]]; then
+    RELEASE=$(mink_release)
+fi
+
 #  build_package <name> <summary> <description> <musl: true|false>
 # =============================================================================
 build_package() {
@@ -70,7 +68,7 @@ build_package() {
 
     info "[$NAME] Downloading source..."
     mkdir -p "$PKG_WORKDIR"
-    wget -q "$REPO" -O "$PKG_WORKDIR/stable.tar.gz"
+    fetch_tarball "$REPO" "$PKG_WORKDIR/stable.tar.gz"
     tar -xf "$PKG_WORKDIR/stable.tar.gz" -C "$PKG_WORKDIR"
 
     local VERSION
@@ -80,8 +78,8 @@ build_package() {
     [[ -n "$VERSION" ]] || die "[$NAME] Failed to detect version from Cargo.toml"
     info "[$NAME] Version: $VERSION"
 
-    if (( NVR_MODE )); then
-        emit_nvr "$NAME" "$VERSION" "$RELEASE" "$NVR_ARCH"
+    if [[ $MODE == "describe" ]]; then
+        describe_rpm "$NAME" "$VERSION" "$NVR_ARCH"
         return 0
     fi
 
@@ -167,8 +165,9 @@ OTTER_TAG=$(git ls-remote --tags https://github.com/ferret-linux/otter.git \
 [[ -n "$OTTER_TAG" ]] || die "[otter] Failed to detect latest tag"
 ok "[otter] Tag: $OTTER_TAG"
 
-emit_nvr "otter" "$OTTER_TAG" "$RELEASE" "$NVR_ARCH"
-nvr_done
+describe_git_tag https://github.com/ferret-linux/otter.git "$OTTER_TAG"
+describe_rpm "otter" "$OTTER_TAG" "$NVR_ARCH"
+describe_done
 
 OTTER_WORKDIR="$WORKDIR/otter"
 OTTER_RPMBUILD="$OTTER_WORKDIR/rpmbuild"

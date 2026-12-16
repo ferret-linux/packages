@@ -9,17 +9,13 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
 ANARCHY_COMMIT=31e0a30d0c23e206244bc569758e636d8f48d269
-RELEASE=1
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -33,19 +29,22 @@ info "Fetching stash at ${ANARCHY_COMMIT:0:12}..."
 fetch_anarchy "$ANARCHY_COMMIT" "$WORKDIR/anarchy" stash
 SRC="$WORKDIR/anarchy/stash"
 VERSION=$(< "$SRC/VERSION")
-FULL_RELEASE="${RELEASE}.$(anarchy_snapshot "$WORKDIR/anarchy").mink"
-ok "stash ${VERSION}-${FULL_RELEASE}"
+SNAPSHOT=$(anarchy_snapshot "$WORKDIR/anarchy")
+ok "stash ${VERSION} (${SNAPSHOT})"
 
-emit_nvr stash "$VERSION" "$FULL_RELEASE" "$NVR_ARCH"
-nvr_done
+describe_rpm stash "$VERSION" "$NVR_ARCH" "$SNAPSHOT"
 
 # 2 — Build
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False \
+build_deps \
     rpm-build cmake ninja-build gcc-c++ pkgconf-pkg-config \
     qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel \
     glib2-devel fontconfig-devel wayland-devel zlib-ng-compat-devel
+TREES=$(anarchy_trees "$WORKDIR/anarchy" stash)
+describe_source "anarchy:$TREES"
+describe_done
+FULL_RELEASE=$(mink_release "$SNAPSHOT")
 
 info "Building stash..."
 cmake -S "$SRC" -B "$WORKDIR/build" -G Ninja \

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared RPM filename sanitizer — used by --print-nvr probes and by the
+# Shared RPM filename sanitizer — used by lib.sh's descriptions and by the
 # workflow's sanitize step so both sides always agree on asset names.
 
 sanitize_rpm_name() {

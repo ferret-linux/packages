@@ -7,19 +7,11 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 VERSION=0.11.0
-RELEASE=1.mink
 URL=https://github.com/tobi/disktree
-
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-emit_nvr disktree "$VERSION" "$RELEASE" "$NVR_ARCH"
-nvr_done
 
 rm -rf /root
 mkdir -p /root/
@@ -30,12 +22,15 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # 1 — Download and verify
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False rpm-build
+build_deps rpm-build
 
 ARCHIVE="disktree-${VERSION}-x86_64-linux.tar.gz"
 info "Downloading ${ARCHIVE}..."
-curl -fsSL "$URL/releases/download/v${VERSION}/${ARCHIVE}" -o "$WORKDIR/$ARCHIVE"
+fetch_tarball "$URL/releases/download/v${VERSION}/${ARCHIVE}" "$WORKDIR/$ARCHIVE"
 curl -fsSL "$URL/releases/download/v${VERSION}/${ARCHIVE}.sha256" -o "$WORKDIR/$ARCHIVE.sha256"
+describe_rpm disktree "$VERSION" "$NVR_ARCH"
+describe_done
+RELEASE=$(mink_release)
 (cd "$WORKDIR" && sha256sum -c "$ARCHIVE.sha256") || die "Checksum mismatch for $ARCHIVE"
 tar -xf "$WORKDIR/$ARCHIVE" -C "$WORKDIR"
 SRC="$WORKDIR/disktree-${VERSION}-x86_64-linux"

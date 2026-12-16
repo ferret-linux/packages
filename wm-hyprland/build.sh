@@ -11,11 +11,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
 ANARCHY_COMMIT=e9665bb4ce302db4f1cd9a6d5905983f5af75511
-RELEASE=1
 
 # Everything the stack pulls from the COPR on a Mink base; the rest comes from
 # Fedora.
@@ -26,11 +26,7 @@ COPR_PACKAGES=(
 )
 TERRA_PACKAGES=(jetbrainsmono-nerd-fonts)
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -65,42 +61,24 @@ SNAPSHOT=$(anarchy_snapshot "$WORKDIR/anarchy")
 
 HYPRLAND_EVR=$(dnf repoquery -q --latest-limit=1 --arch x86_64 --qf '%{version}-%{release}\n' hyprland | tail -1)
 [[ -n "$HYPRLAND_EVR" ]] || die "Could not resolve hyprland in the COPR"
-HYPRLAND_VR="${HYPRLAND_EVR%$NVR_DIST}"
-COLLAR_RELEASE="${RELEASE}.hypr${HYPRLAND_VR//-/_}.${SNAPSHOT}.mink"
-ok "collar ${COLLAR_VERSION}-${COLLAR_RELEASE} for hyprland ${HYPRLAND_EVR}"
+HYPRLAND_VR="${HYPRLAND_EVR%"$NVR_DIST"}"
+COLLAR_INFO="hypr${HYPRLAND_VR//-/_}.${SNAPSHOT}"
+ok "collar ${COLLAR_VERSION} (${COLLAR_INFO}) for hyprland ${HYPRLAND_EVR}"
 
-if (( NVR_MODE )); then
-    emit_dnf_urls "${COPR_PACKAGES[@]}" "${TERRA_PACKAGES[@]}"
-    emit_nvr collar "$COLLAR_VERSION" "$COLLAR_RELEASE" "$NVR_ARCH"
-    nvr_done
-fi
-
-# 3 — Republish
+# 3 — Republish, and collar's build dependencies
 # =============================================================================
-info "Downloading packages..."
-dnf download "${COPR_PACKAGES[@]}" "${TERRA_PACKAGES[@]}" \
-    --destdir /output \
-    --arch x86_64 --arch noarch \
-    -q
-
-# Strip epoch prefix (e.g. xdg-desktop-portal-hyprland-1:1.5.0 → -1-1.5.0)
-for f in /output/*.rpm; do
-    [[ -f "$f" ]] || continue
-    base=${f##*/}
-    clean=${base//:/-}
-    clean=${clean//^/-}
-    [[ "$base" != "$clean" ]] && mv -- "$f" "/output/$clean"
-done
-
-# 4 — collar
-# =============================================================================
-info "Installing collar's build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False \
-    rpm-build cmake gcc-c++ pkgconf-pkg-config \
+republish_dnf "${COPR_PACKAGES[@]}" "${TERRA_PACKAGES[@]}"
+build_deps rpm-build cmake gcc-c++ pkgconf-pkg-config \
     "hyprland-devel = ${HYPRLAND_EVR}" hyprgraphics-devel \
     libdrm-devel libinput-devel systemd-devel pixman-devel \
     wayland-devel libxkbcommon-devel
+describe_source "anarchy:collar=$(git -C "$WORKDIR/anarchy" rev-parse HEAD:collar)"
+describe_rpm collar "$COLLAR_VERSION" "$NVR_ARCH" "$COLLAR_INFO"
+describe_done
+COLLAR_RELEASE=$(mink_release "$COLLAR_INFO")
 
+# 4 — collar
+# =============================================================================
 info "Building collar..."
 cmake -S "$COLLAR_SRC" -B "$WORKDIR/collar-build" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr

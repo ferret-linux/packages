@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  sanitize.sh <directory>
-#  Apply the same RPM filename sanitizer used by --print-nvr probes to the
+#  Apply the same RPM filename sanitizer lib.sh describes names with to the
 #  real build output, so probe names and artifact names always agree.
 # =============================================================================
 set -euo pipefail

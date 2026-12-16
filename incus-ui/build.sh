@@ -4,11 +4,10 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 NAME=incus-ui
-RELEASE=1.mink
 
 WORKDIR="/tmp/incus-ui-build"
 STAGING="$WORKDIR/staging"
@@ -16,11 +15,7 @@ RPMBUILD="$WORKDIR/rpmbuild"
 GITHUB_REPO="zabbly/incus-ui-canonical"
 mkdir -p "$WORKDIR"
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -28,18 +23,8 @@ fi
 # 1 — Install build dependencies
 # =============================================================================
 info "Installing build dependencies..."
-if (( NVR_MODE )); then
-    dnf install -y --setopt=install_weak_deps=False -q git
-else
-    dnf install -y \
-        nodejs22 \
-        nodejs22-npm \
-        nodejs22-npm-bin \
-        yarnpkg \
-        rpm-build \
-        git \
-        --setopt=install_weak_deps=False -q
-fi
+dnf install -y --setopt=install_weak_deps=False -q git
+build_deps nodejs22 nodejs22-npm nodejs22-npm-bin yarnpkg rpm-build
 ok "Dependencies installed"
 
 # 2 — Detect latest incus-ui-canonical tag
@@ -59,8 +44,10 @@ ok "Version: $VERSION"
 
 TAG="incus-${VERSION}"
 
-emit_nvr "$NAME" "$VERSION" "$RELEASE" "noarch"
-nvr_done
+describe_git_tag "https://github.com/${GITHUB_REPO}.git" "$TAG"
+describe_rpm "$NAME" "$VERSION" "noarch"
+describe_done
+RELEASE=$(mink_release)
 
 # 3 — Download & extract source
 # =============================================================================

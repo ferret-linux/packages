@@ -11,19 +11,15 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
 ANARCHY_COMMIT=6142a97e2ec0bd1e42d12bbe4d9069ed8a85bfd8
 STARTER_COMMIT=803bc181d7c0d6d5eeba9274d9be49b287294d99
 STARTER_SHA256=b580d0bdb1654342dcf9f24fa1d4584bb91046a06dc1b6c866cbd06719b9dc7a
-RELEASE=1
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -37,17 +33,20 @@ info "Fetching nvim at ${ANARCHY_COMMIT:0:12}..."
 fetch_anarchy "$ANARCHY_COMMIT" "$WORKDIR/anarchy" nvim
 NVIM_SRC="$WORKDIR/anarchy/nvim"
 VERSION=$(TZ=UTC git -C "$WORKDIR/anarchy" log -1 --date=format-local:%Y.%m.%d --format=%cd)
-FULL_RELEASE="${RELEASE}.git${ANARCHY_COMMIT:0:7}.mink"
-ok "anarchy-nvim ${VERSION}-${FULL_RELEASE}"
+SNAPSHOT="git${ANARCHY_COMMIT:0:7}"
+ok "anarchy-nvim ${VERSION} (${SNAPSHOT})"
 
-emit_nvr anarchy-nvim "$VERSION" "$FULL_RELEASE" "$NVR_ARCH"
-nvr_done
+describe_rpm anarchy-nvim "$VERSION" "$NVR_ARCH" "$SNAPSHOT"
 
 # 2 — Assemble the config in an isolated home and fetch what it installs
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False \
+build_deps \
     rpm-build neovim git-core nodejs npm tree-sitter-cli gcc make unzip tar gzip
+TREES=$(anarchy_trees "$WORKDIR/anarchy" nvim)
+describe_source "anarchy:$TREES"
+describe_done
+FULL_RELEASE=$(mink_release "$SNAPSHOT")
 
 export HOME="$WORKDIR/home"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"

@@ -65,98 +65,94 @@ jobs:
           git diff --staged --quiet || git commit -m "chore: keepalive ${TODAY}"
           git push || true
 
-  resolve:
-    name: Resolve packages
+  test:
+    name: Test the resolver
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    outputs:
-      matrix: ${{ steps.resolve.outputs.matrix }}
-      any: ${{ steps.resolve.outputs.any }}
-      expected_all: ${{ steps.resolve.outputs.expected_all }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # --print-nvr runs the same version-detection code as the real build,
-      # in the same clean container. If any probe fails, this job fails and all
-      # downstream jobs (build/publish/prune/update-repo) are skipped — no
-      # incomplete expected set can ever reach the prune step.
-      - name: Probe expected RPMs and resolve build matrix
-        id: resolve
+      - name: Unit tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+
+  resolve:
+    name: Resolve packages
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      any: ${{ steps.plan.outputs.any }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The manifest is what the last run published, committed with the
+      # repodata. It is read through the API, not Pages or the raw CDN, which
+      # cache: a stale copy would plan from an older state. 404 means none yet,
+      # and everything is new; any other failure stops the run.
+      - name: Read the published manifest and assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p state
+          if gh api -H 'Accept: application/vnd.github.raw' \
+              repos/ferret-linux/ferret-linux.github.io/contents/repo/pkgs/x86_64/manifest.json \
+              > state/manifest.json 2> state/manifest.err; then
+            echo "manifest: $(jq '.packages | length' state/manifest.json) packages"
+          elif grep -q 'HTTP 404' state/manifest.err; then
+            rm -f state/manifest.json
+            echo "no manifest yet: every package is new"
+          else
+            cat state/manifest.err >&2
+            exit 1
+          fi
+          if gh release view pkgs-rpm --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release view pkgs-rpm --repo "$GITHUB_REPOSITORY" \
+              --json assets --jq '.assets[].name' > state/published.txt
+          else
+            : > state/published.txt
+          fi
+          echo "published assets: $(wc -l < state/published.txt)"
+
+      # Describe runs every recipe's top half, in the same clean container the
+      # build uses. If any recipe fails to describe, the run stops here: a plan
+      # from a partial set would drop the missing packages.
+      - name: Describe every recipe
+        env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/describe-all.sh state/describe
+
+      - name: Plan the build
+        id: plan
+        env:
           FORCE_BUILD_PACKAGES: ${{ vars.FORCE_BUILD_PACKAGES }}
           INPUT_FORCE_PACKAGES: ${{ github.event.inputs.force_packages }}
         run: |
           set -euo pipefail
-
-          if gh release view pkgs-rpm --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release view pkgs-rpm --repo "$GITHUB_REPOSITORY" \
-              --json assets --jq '.assets[].name' > /tmp/published.txt
+          printf '%s\n' "${INPUT_FORCE_PACKAGES:-},${FORCE_BUILD_PACKAGES:-}" \
+            | tr ',' '\n' | tr -d '[:space:]' | sed '/^$/d' > state/force.txt
+          python3 .github/scripts/resolve.py plan \
+            --manifest state/manifest.json --published state/published.txt \
+            --describe-dir state/describe --force state/force.txt \
+            --out state/plan.json --matrix state/matrix.json
+          echo "matrix=$(cat state/matrix.json)" >> "$GITHUB_OUTPUT"
+          if [[ $(jq '.include | length' state/matrix.json) -gt 0 ]]; then
+            echo "any=true" >> "$GITHUB_OUTPUT"
           else
-            : > /tmp/published.txt
+            echo "any=false" >> "$GITHUB_OUTPUT"
           fi
-          echo "published assets: $(wc -l < /tmp/published.txt)"
 
-          : > /tmp/force.txt
-          FORCE_LIST="${INPUT_FORCE_PACKAGES:-},${FORCE_BUILD_PACKAGES:-}"
-          IFS=',' read -ra _parts <<< "$FORCE_LIST"
-          for p in "${_parts[@]}"; do
-            p="$(printf '%s' "$p" | tr -d '[:space:]')"
-            [[ -n "$p" ]] && printf '%s\n' "$p" >> /tmp/force.txt
-          done
-
-          PROBE_DIR="$(mktemp -d)"
-          trap 'rm -rf "$PROBE_DIR"' EXIT
-
-          REPO="$GITHUB_WORKSPACE" \
-            bash .github/scripts/probe.sh "$PROBE_DIR/results.tsv"
-
-          [[ -s "$PROBE_DIR/results.tsv" ]] || { echo "no packages were probed" >&2; exit 1; }
-
-          python3 - /tmp/published.txt /tmp/force.txt "$PROBE_DIR/results.tsv" "$GITHUB_OUTPUT" <<'PY'
-          import json
-          import sys
-
-          published_path, force_path, tsv_path, out_path = sys.argv[1:5]
-
-          with open(published_path) as fh:
-              published = {line.strip() for line in fh if line.strip()}
-          with open(force_path) as fh:
-              forced = {line.strip() for line in fh if line.strip()}
-
-          rows = []
-          all_expected = []
-          skipped = []
-          building = []
-
-          with open(tsv_path) as fh:
-              for line in fh:
-                  fields = line.rstrip("\n").split("\t")
-                  pkg = fields[0]
-                  expected = [name for name in fields[1:] if name]
-                  all_expected.extend(expected)
-
-                  missing = [name for name in expected if name not in published]
-                  if pkg in forced or missing:
-                      building.append(pkg)
-                      rows.append({"package": pkg, "expected": expected})
-                  else:
-                      skipped.append(pkg)
-
-          print("skipped:")
-          print("  " + ("\n  ".join(skipped) if skipped else "none"))
-          print("building:")
-          print("  " + ("\n  ".join(building) if building else "none"))
-          print(f"live expected RPMs: {len(all_expected)}")
-
-          with open(out_path, "a") as out:
-              out.write("matrix=" + json.dumps({"include": rows}) + "\n")
-              out.write("any=" + ("true" if rows else "false") + "\n")
-              out.write("expected_all=" + json.dumps(all_expected) + "\n")
-          PY
+      - name: Upload the plan
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan
+          path: state/plan.json
+          retention-days: 1
 
   build:
     name: Build ${{ matrix.package }}
@@ -172,32 +168,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Create output directory
-        run: mkdir -p output/${{ matrix.package }}
-
       - name: Build ${{ matrix.package }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          docker run --rm \
-            -e GITHUB_TOKEN \
-            -v "${{ github.workspace }}:/repo:ro" \
-            -v "${{ github.workspace }}/output/${{ matrix.package }}:/output" \
-            quay.io/fedora/fedora-bootc:latest \
-            bash /repo/${{ matrix.package }}/build.sh
-
-      - name: Verify RPMs
-        run: |
-          ls -lh output/${{ matrix.package }}/
-          [[ "$(find output/${{ matrix.package }} -maxdepth 1 -name '*.rpm' | wc -l)" -gt 0 ]] \
-            || { echo "No RPMs found"; exit 1; }
+          RELEASE_N: ${{ matrix.release_n }}
+        run: bash .github/scripts/run-recipe.sh build "${{ matrix.package }}" "output/${{ matrix.package }}"
 
       - name: Sanitize RPM filenames
         run: bash .github/scripts/sanitize.sh "output/${{ matrix.package }}"
 
-      # Exact set: a missing RPM means the probe and the build disagree (a
-      # package changed shape upstream, or detection is broken). An extra RPM
-      # would be uploaded and then immediately pruned, so fail here instead.
+      # Exact set: a missing RPM means the description and the build disagree
+      # (a package changed shape upstream, or detection is broken). An extra
+      # one would be published unplanned, so fail here instead.
       - name: Assert exact expected RPM set
         env:
           EXPECTED_JSON: ${{ toJson(matrix.expected) }}
@@ -227,32 +209,44 @@ jobs:
           path: output/${{ matrix.package }}/*.rpm
           retention-days: 1
 
+  # Publishes whatever built: a failed package keeps its previous entry and
+  # files, and the run is marked failed at the end instead of holding back
+  # every other package.
   publish:
     name: Publish release
     runs-on: ubuntu-latest
     needs: [build, resolve]
+    if: always() && needs.resolve.result == 'success' && needs.resolve.outputs.any == 'true'
     permissions:
       contents: write
+    outputs:
+      failed: ${{ steps.finalize.outputs.failed }}
 
     steps:
-      - name: Download all artifacts
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the plan
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: state
+
+      - name: Download built RPMs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
         with:
           pattern: rpms-*
           path: all-rpms
           merge-multiple: true
 
-      - name: List all RPMs
-        run: |
-          echo "All RPMs:"
-          ls -lh all-rpms/
-          [[ "$(find all-rpms -maxdepth 1 -name '*.rpm' | wc -l)" -gt 0 ]] \
-            || { echo "No RPMs found"; exit 1; }
-
       - name: Sign RPMs
         env:
           RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
         run: |
+          mkdir -p all-rpms
+          ls -lh all-rpms/
+          compgen -G 'all-rpms/*.rpm' >/dev/null || { echo "nothing built"; exit 0; }
           docker run --rm \
             -e RPM_GPG_PRIVATE_KEY \
             -v "${{ github.workspace }}/all-rpms:/rpms" \
@@ -271,98 +265,76 @@ jobs:
               rpm -qpi /rpms/*.rpm 2>/dev/null | grep -i -m3 -A1 signature || true
             '
 
+      - name: Write the manifest
+        id: finalize
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/resolve.py finalize --no-content-names \
+            --plan state/plan.json --rpms all-rpms --out state/manifest.json 2> state/finalize.err || {
+              cat state/finalize.err >&2; exit 1; }
+          cat state/finalize.err >&2
+          failed=$(sed -n 's/^failed: //p' state/finalize.err | paste -sd' ' -)
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manifest
+          path: state/manifest.json
+          retention-days: 1
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          FORCE_RESIGN: ${{ vars.FORCE_RESIGN }}
         run: |
-          if ! gh release view "pkgs-rpm" \
-              --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release create "pkgs-rpm" \
-              --repo "${{ github.repository }}" \
-              --title "pkgs-rpm" \
-              --latest=false \
-              --notes "**built:** \`$(date -u '+%Y-%m-%d %H:%M UTC')\`" \
-              all-rpms/*.rpm
-            exit 0
+          set -euo pipefail
+          compgen -G 'all-rpms/*.rpm' >/dev/null || { echo "nothing to upload"; exit 0; }
+          if ! gh release view "pkgs-rpm" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create "pkgs-rpm" --repo "${{ github.repository }}" \
+              --title "pkgs-rpm" --latest=false \
+              --notes "**built:** \`$(date -u '+%Y-%m-%d %H:%M UTC')\`"
           fi
-
-          # One-time migration: replace existing unsigned assets with signed
-          # ones. Controlled by the FORCE_RESIGN repository variable.
-          if [[ "${FORCE_RESIGN:-}" == "true" ]]; then
-            echo "FORCE_RESIGN: re-uploading all assets with --clobber"
-            gh release upload "pkgs-rpm" all-rpms/*.rpm \
-              --repo "${{ github.repository }}" --clobber
-            exit 0
-          fi
-
-          # A published NVR is immutable. Rebuilding the same NVR produces
-          # different bytes (rpm records the build time), and re-uploading it
-          # while the website repodata still describes the old bytes makes
-          # every image build fail with "checksum doesn't match" until Pages
-          # catches up. Keep the already-published asset and only upload
-          # genuinely new NVRs, so repodata only changes when a package is
-          # actually updated.
-          gh release view "pkgs-rpm" \
-            --repo "${{ github.repository }}" \
-            --json assets --jq '.assets[].name' > /tmp/published-assets.txt
-
+          gh release view "pkgs-rpm" --repo "${{ github.repository }}" \
+            --json assets --jq '.assets[].name' > state/published-assets.txt
+          # Only files the manifest names; a release number that only counts up
+          # gives every rebuild a new name.
+          python3 .github/scripts/resolve.py assets --manifest state/manifest.json > state/keep.txt
           for rpm in all-rpms/*.rpm; do
             base="$(basename "$rpm")"
-            if grep -qxF "${base}" /tmp/published-assets.txt; then
-              echo "keeping published ${base}"
+            grep -qxF "$base" state/keep.txt || { echo "not published: $base"; continue; }
+            if grep -qxF "$base" state/published-assets.txt; then
+              echo "keeping published $base"
               continue
             fi
-            echo "uploading ${base}"
-            gh release upload "pkgs-rpm" "$rpm" \
-              --repo "${{ github.repository }}"
+            echo "uploading $base"
+            gh release upload "pkgs-rpm" "$rpm" --repo "${{ github.repository }}"
           done
 
-      # Pure GitHub set difference. `expected_all` is the union of every
-      # --print-nvr result from resolve (including packages that were skipped),
-      # so it is the complete live RPM set for this run. Anything else in the
-      # release is a superseded version from an earlier run.
+      # Assets the manifest no longer names, once they are a day old: the
+      # metadata that named them was replaced at least a run ago.
       - name: Prune superseded release assets
         if: ${{ vars.PRUNE_ORPHANS != 'false' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EXPECTED_JSON: ${{ needs.resolve.outputs.expected_all }}
-          PRUNE_ORPHANS: ${{ vars.PRUNE_ORPHANS }}
         run: |
           set -euo pipefail
-          [[ "${PRUNE_ORPHANS:-}" == "false" ]] && { echo "PRUNE_ORPHANS=false — skipping"; exit 0; }
-
-          python3 - "$EXPECTED_JSON" > /tmp/keep.txt <<'PY'
-          import json
-          import sys
-          for name in json.loads(sys.argv[1]):
-              print(name)
-          PY
-
-          gh release view "pkgs-rpm" \
-            --repo "${{ github.repository }}" \
-            --json assets --jq '.assets[].name' \
-            | grep '\.rpm$' > /tmp/published.txt || true
-
-          comm -13 <(sort -u /tmp/keep.txt) <(sort -u /tmp/published.txt) > /tmp/extra.txt
-
-          if [[ ! -s /tmp/extra.txt ]]; then
-            echo "no superseded assets"
-            exit 0
-          fi
-
-          echo "pruning superseded assets:"
-          cat /tmp/extra.txt
+          release_id=$(gh api "repos/${{ github.repository }}/releases/tags/pkgs-rpm" --jq .id)
+          gh api --paginate "repos/${{ github.repository }}/releases/$release_id/assets" \
+            --jq '.[] | {name, created_at}' | jq -s . > state/assets.json
+          python3 .github/scripts/resolve.py prune --manifest state/manifest.json \
+            --assets-json state/assets.json > state/prune.txt
+          [[ -s state/prune.txt ]] || { echo "no superseded assets"; exit 0; }
+          echo "pruning:"
+          cat state/prune.txt
           while IFS= read -r asset; do
-            [[ -n "$asset" ]] || continue
-            gh release delete-asset "pkgs-rpm" "$asset" \
-              --repo "${{ github.repository }}" --yes
-          done < /tmp/extra.txt
+            gh release delete-asset "pkgs-rpm" "$asset" --repo "${{ github.repository }}" --yes
+          done < state/prune.txt
 
   update-repo:
     name: Update DNF repo metadata
     runs-on: ubuntu-latest
     needs: publish
+    if: always() && needs.publish.result == 'success'
     permissions:
       contents: write
 
@@ -406,6 +378,15 @@ jobs:
           # Only copy repodata (no RPMs) into website repo
           cp -r "$TMPDIR/repodata" "$REPODIR/"
 
+      - name: Download the manifest
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: manifest
+          path: state
+
+      - name: Add the manifest beside the repodata
+        run: cp state/manifest.json website/repo/pkgs/x86_64/manifest.json
+
       - name: Sign repodata
         env:
           RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
@@ -427,3 +408,9 @@ jobs:
           git diff --staged --quiet && echo "No changes" && exit 0
           git commit -m "repo: update repodata $(date -u '+%Y-%m-%d %H:%M UTC')"
           git push
+
+      - name: Report failed builds
+        if: needs.publish.outputs.failed != ''
+        run: |
+          echo "::error::these packages failed to build and kept their previous version: ${{ needs.publish.outputs.failed }}"
+          exit 1

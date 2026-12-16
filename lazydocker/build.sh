@@ -7,17 +7,12 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 NAME=lazydocker
-RELEASE=1.mink
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -32,12 +27,7 @@ UPSTREAM="jesseduffield/lazydocker"
 # 1 — Build dependencies
 # =============================================================================
 info "Installing build dependencies..."
-if (( NVR_MODE )); then
-    dnf install -y --setopt=install_weak_deps=False -q curl
-else
-    dnf install -y --setopt=install_weak_deps=False -q \
-        curl tar gzip rpm-build
-fi
+build_deps curl tar gzip rpm-build
 ok "Dependencies installed"
 
 # 2 — Resolve + download the latest release
@@ -50,13 +40,12 @@ TAG="$(curl -fsSI -o /dev/null -w '%{redirect_url}' \
 VERSION="${TAG#v}"
 ok "Version: $VERSION"
 
-emit_nvr "$NAME" "$VERSION" "$RELEASE" "$NVR_ARCH"
-nvr_done
-
 ASSET="lazydocker_${VERSION}_Linux_x86_64.tar.gz"
 info "Downloading ${ASSET}..."
-curl -fLsS -o "$WORKDIR/$ASSET" \
-    "https://github.com/${UPSTREAM}/releases/download/${TAG}/${ASSET}"
+fetch_tarball "https://github.com/${UPSTREAM}/releases/download/${TAG}/${ASSET}" "$WORKDIR/$ASSET"
+describe_rpm "$NAME" "$VERSION" "$NVR_ARCH"
+describe_done
+RELEASE=$(mink_release)
 mkdir -p "$WORKDIR/unpacked"
 tar -xzf "$WORKDIR/$ASSET" -C "$WORKDIR/unpacked"
 BINARY="$(find "$WORKDIR/unpacked" -type f -name lazydocker -print -quit)"

@@ -6,17 +6,12 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
-RELEASE=1.mink
 URL=https://github.com/jdx/usage
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -35,19 +30,19 @@ TAG=$(git ls-remote --tags "$URL.git" \
 VERSION=${TAG#v}
 ok "usage ${VERSION}"
 
-emit_nvr usage "$VERSION" "$RELEASE" "$NVR_ARCH"
-nvr_done
-
 WORKDIR=$(mktemp -d)
 trap 'rm -rf "$WORKDIR"' EXIT
 
 # 2 — Build
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False rpm-build cargo rust gcc
+build_deps rpm-build cargo rust gcc
 
 info "Downloading usage ${TAG}..."
-curl -fsSL "$URL/archive/refs/tags/${TAG}.tar.gz" -o "$WORKDIR/src.tar.gz"
+fetch_tarball "$URL/archive/refs/tags/${TAG}.tar.gz" "$WORKDIR/src.tar.gz"
+describe_rpm usage "$VERSION" "$NVR_ARCH"
+describe_done
+RELEASE=$(mink_release)
 tar -xf "$WORKDIR/src.tar.gz" -C "$WORKDIR"
 SRC="$WORKDIR/usage-${VERSION}"
 [[ -f "$SRC/Cargo.toml" ]] || die "Unexpected archive layout"

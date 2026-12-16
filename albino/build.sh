@@ -11,17 +11,13 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
 ANARCHY_COMMIT=606feb5814e3be0b12a761a425eaf0526f078b8d
-RELEASE=1
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -35,18 +31,21 @@ info "Fetching albino at ${ANARCHY_COMMIT:0:12}..."
 fetch_anarchy "$ANARCHY_COMMIT" "$WORKDIR/anarchy" albino
 SRC="$WORKDIR/anarchy/albino"
 VERSION=$(< "$SRC/VERSION")
-FULL_RELEASE="${RELEASE}.$(anarchy_snapshot "$WORKDIR/anarchy").mink"
-ok "albino ${VERSION}-${FULL_RELEASE}"
+SNAPSHOT=$(anarchy_snapshot "$WORKDIR/anarchy")
+ok "albino ${VERSION} (${SNAPSHOT})"
 
-emit_nvr albino "$VERSION" "$FULL_RELEASE" "$NVR_ARCH"
-nvr_done
+describe_rpm albino "$VERSION" "$NVR_ARCH" "$SNAPSHOT"
 
 # 2 — Build
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False \
+build_deps \
     rpm-build golang gcc pkgconf-pkg-config nodejs-npm \
     gtk3-devel webkit2gtk4.1-devel
+TREES=$(anarchy_trees "$WORKDIR/anarchy" albino)
+describe_source "anarchy:$TREES"
+describe_done
+FULL_RELEASE=$(mink_release "$SNAPSHOT")
 
 info "Building albino..."
 # The version the frontend shows, as upstream's release CI stamps it.

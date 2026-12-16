@@ -7,19 +7,11 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 VERSION=1.10.1
-RELEASE=1.mink
 URL=https://github.com/tobi/try
-
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-emit_nvr try "$VERSION" "$RELEASE" noarch
-nvr_done
 
 rm -rf /root
 mkdir -p /root/
@@ -30,10 +22,13 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # 1 — Source
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False rpm-build
+build_deps rpm-build
 
 info "Downloading try ${VERSION}..."
-curl -fsSL "$URL/archive/refs/tags/v${VERSION}.tar.gz" -o "$WORKDIR/src.tar.gz"
+fetch_tarball "$URL/archive/refs/tags/v${VERSION}.tar.gz" "$WORKDIR/src.tar.gz"
+describe_rpm try "$VERSION" noarch
+describe_done
+RELEASE=$(mink_release)
 tar -xf "$WORKDIR/src.tar.gz" -C "$WORKDIR"
 SRC="$WORKDIR/try-${VERSION}"
 for f in try.rb lib/tui.rb lib/fuzzy.rb LICENSE; do

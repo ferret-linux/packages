@@ -11,17 +11,13 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
 ANARCHY_COMMIT=20308fe597e3f319e5bd7de662f817def3629d58
-RELEASE=1
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -35,18 +31,21 @@ info "Fetching rouse at ${ANARCHY_COMMIT:0:12}..."
 fetch_anarchy "$ANARCHY_COMMIT" "$WORKDIR/anarchy" rouse
 SRC="$WORKDIR/anarchy/rouse"
 VERSION=$(< "$SRC/VERSION")
-FULL_RELEASE="${RELEASE}.$(anarchy_snapshot "$WORKDIR/anarchy").mink"
-ok "rouse ${VERSION}-${FULL_RELEASE}"
+SNAPSHOT=$(anarchy_snapshot "$WORKDIR/anarchy")
+ok "rouse ${VERSION} (${SNAPSHOT})"
 
-emit_nvr rouse "$VERSION" "$FULL_RELEASE" "$NVR_ARCH"
-nvr_done
+describe_rpm rouse "$VERSION" "$NVR_ARCH" "$SNAPSHOT"
 
 # 2 — Build
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False \
+build_deps \
     rpm-build make gcc pkgconf-pkg-config \
     libdrm-devel freetype-devel libinput-devel libxkbcommon-devel systemd-devel
+TREES=$(anarchy_trees "$WORKDIR/anarchy" rouse)
+describe_source "anarchy:$TREES"
+describe_done
+FULL_RELEASE=$(mink_release "$SNAPSHOT")
 
 info "Building rouse..."
 make -C "$SRC" CFLAGS="${CFLAGS:-$(rpm --eval '%{optflags}')}" LDFLAGS="$(rpm --eval '%{build_ldflags}')"

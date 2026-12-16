@@ -9,17 +9,13 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
 ANARCHY_COMMIT=606feb5814e3be0b12a761a425eaf0526f078b8d
-RELEASE=1
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -34,11 +30,10 @@ fetch_anarchy "$ANARCHY_COMMIT" "$WORKDIR/anarchy" pelt
 SRC="$WORKDIR/anarchy/pelt"
 VERSION=$(sed -n "s/^ *version *: *'\([^']*\)'.*/\1/p" "$SRC/meson.build" | head -1)
 [[ -n "$VERSION" ]] || die "Could not read pelt's version from meson.build"
-FULL_RELEASE="${RELEASE}.$(anarchy_snapshot "$WORKDIR/anarchy").mink"
-ok "pelt ${VERSION}-${FULL_RELEASE}"
+SNAPSHOT=$(anarchy_snapshot "$WORKDIR/anarchy")
+ok "pelt ${VERSION} (${SNAPSHOT})"
 
-emit_nvr pelt "$VERSION" "$FULL_RELEASE" "$NVR_ARCH"
-nvr_done
+describe_rpm pelt "$VERSION" "$NVR_ARCH" "$SNAPSHOT"
 
 # 2 — Build
 # =============================================================================
@@ -47,11 +42,15 @@ dnf install -y -q dnf5-plugins --setopt=install_weak_deps=False
 dnf config-manager addrepo --from-repofile=https://negativo17.org/repos/fedora-multimedia.repo
 
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False \
+build_deps \
     rpm-build meson ninja-build gcc pkgconf-pkg-config \
     wayland-devel wayland-protocols-devel libepoxy-devel systemd-devel \
     mesa-libEGL-devel mesa-libGL-devel mesa-libGLES-devel \
     mpv-devel ffmpeg-devel
+TREES=$(anarchy_trees "$WORKDIR/anarchy" pelt)
+describe_source "anarchy:$TREES"
+describe_done
+FULL_RELEASE=$(mink_release "$SNAPSHOT")
 
 info "Building pelt..."
 meson setup "$WORKDIR/build" "$SRC" --prefix=/usr --buildtype=release

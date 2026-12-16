@@ -5,16 +5,12 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 NAME=brew-helpers
-RELEASE=1.mink
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -25,7 +21,7 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # 1 — Build dependencies
 # =============================================================================
 info "Installing build dependencies..."
-if (( NVR_MODE )); then
+if [[ $MODE == "describe" ]]; then
     dnf install -y --setopt=install_weak_deps=False -q curl
 else
     dnf install -y --setopt=install_weak_deps=False -q \
@@ -53,15 +49,16 @@ VERSION="${TAG#v}"
 [[ -n "$VERSION" ]] || die "Unexpected Homebrew tag format: $TAG"
 ok "Homebrew/brew tag: $TAG (version $VERSION)"
 
-emit_nvr "$NAME" "$VERSION" "$RELEASE" "$NVR_ARCH"
-nvr_done
-
 RAW="https://raw.githubusercontent.com/Homebrew/brew/${TAG}"
 info "Fetching completions..."
 
 curl -fsSL "$RAW/completions/bash/brew"   -o "$SOURCES/bash-completion-brew"
 curl -fsSL "$RAW/completions/zsh/_brew"   -o "$SOURCES/zsh-completion-_brew"
 curl -fsSL "$RAW/completions/fish/brew.fish" -o "$SOURCES/fish-completion-brew.fish"
+describe_git_tag https://github.com/Homebrew/brew.git "$TAG"
+describe_rpm "$NAME" "$VERSION" "$NVR_ARCH"
+describe_done
+RELEASE=$(mink_release)
 
 for f in "$SOURCES"/bash-completion-brew \
          "$SOURCES"/zsh-completion-_brew \

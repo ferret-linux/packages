@@ -7,8 +7,8 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 NAME=hyprland-preview-share-picker
 REPO=https://github.com/WhySoBad/hyprland-preview-share-picker.git
@@ -16,14 +16,6 @@ REPO=https://github.com/WhySoBad/hyprland-preview-share-picker.git
 # crash it). Move to the next release tag once there is one.
 VERSION=0.3.1
 COMMIT=90ee200c6876174e434fefa124a9ce9a721e01b1
-RELEASE="1.git${COMMIT:0:7}.mink"
-
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-emit_nvr "$NAME" "$VERSION" "$RELEASE" "$NVR_ARCH"
-nvr_done
 
 rm -rf /root
 mkdir -p /root/
@@ -34,9 +26,12 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # 1 — Source, with its protocols submodule
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False \
-    rpm-build git-core cargo rust gcc pkgconf-pkg-config \
+build_deps rpm-build git-core cargo rust gcc pkgconf-pkg-config \
     gtk4-devel gtk4-layer-shell-devel wayland-devel
+describe_source "git:$REPO@$COMMIT"
+describe_rpm "$NAME" "$VERSION" "$NVR_ARCH" "git${COMMIT:0:7}"
+describe_done
+RELEASE=$(mink_release "git${COMMIT:0:7}")
 
 info "Cloning at ${COMMIT:0:12}..."
 git clone -q "$REPO" "$WORKDIR/src"

@@ -34,3 +34,16 @@ fetch_anarchy() {
 anarchy_snapshot() {
     TZ=UTC git -C "$1" log -1 --abbrev=7 --date=format-local:%Y%m%d --format='%cdgit%h'
 }
+
+# anarchy_trees <dest> <folder>...
+# Prints folder=<git tree> for each folder, comma-separated: the app's source
+# identity, which a pin bump that leaves the folders alone does not change.
+anarchy_trees() {
+    local dest="$1" folder out=()
+    shift
+    for folder in "$@"; do
+        out+=("$folder=$(git -C "$dest" rev-parse "HEAD:$folder")") || return 1
+    done
+    local IFS=,
+    printf '%s\n' "${out[*]}"
+}

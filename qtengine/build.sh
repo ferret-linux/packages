@@ -8,20 +8,11 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 VERSION=0.2.4
-RELEASE=2.mink
 URL=https://github.com/kossLAN/qtengine
-
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-emit_nvr qtengine "$VERSION" "$RELEASE" "$NVR_ARCH"
-emit_nvr qtengine-qt5 "$VERSION" "$RELEASE" "$NVR_ARCH"
-nvr_done
 
 rm -rf /root
 mkdir -p /root/
@@ -32,7 +23,7 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # 1 — Source
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False \
+build_deps \
     rpm-build cmake gcc-c++ extra-cmake-modules \
     qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel \
     kf6-kcolorscheme-devel kf6-kconfig-devel kf6-kiconthemes-devel \
@@ -40,7 +31,11 @@ dnf install -y -q --setopt=install_weak_deps=False \
     kf5-kconfig-devel kf5-kconfigwidgets-devel kf5-kiconthemes-devel
 
 info "Downloading qtengine ${VERSION}..."
-curl -fsSL "$URL/archive/refs/tags/${VERSION}.tar.gz" -o "$WORKDIR/src.tar.gz"
+fetch_tarball "$URL/archive/refs/tags/${VERSION}.tar.gz" "$WORKDIR/src.tar.gz"
+describe_rpm qtengine "$VERSION" "$NVR_ARCH"
+describe_rpm qtengine-qt5 "$VERSION" "$NVR_ARCH"
+describe_done
+RELEASE=$(mink_release)
 tar -xf "$WORKDIR/src.tar.gz" -C "$WORKDIR"
 SRC="$WORKDIR/qtengine-${VERSION}"
 [[ -f "$SRC/CMakeLists.txt" ]] || die "Unexpected archive layout"

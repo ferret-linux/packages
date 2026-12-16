@@ -4,29 +4,23 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 NAME=nerdctl
-RELEASE=1.mink
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKDIR="$(mktemp -d /tmp/nerdctl-build.XXXXXX)"
 trap 'rm -rf "$WORKDIR"' EXIT
 
 # 1 — Build dependencies
 # =============================================================================
 info "Installing build dependencies..."
-if (( NVR_MODE )); then
+if [[ $MODE == "describe" ]]; then
     dnf install -y --setopt=install_weak_deps=False -q curl
 else
     dnf install -y --setopt=install_weak_deps=False -q \
@@ -47,9 +41,6 @@ VER="${TAG#v}"
 [[ -n "$VER" && "$VER" != "$TAG" ]] || die "Unexpected nerdctl tag format: $TAG"
 ok "nerdctl tag: $TAG (version $VER)"
 
-emit_nvr "$NAME" "$VER" "$RELEASE" "$NVR_ARCH"
-nvr_done
-
 RPMBUILD="$WORKDIR/rpmbuild"
 SOURCES="$RPMBUILD/SOURCES"
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
@@ -63,8 +54,11 @@ TARBALL="nerdctl-${VER}-linux-amd64.tar.gz"
 BASE="https://github.com/containerd/nerdctl/releases/download/${TAG}"
 
 info "Downloading $TARBALL and SHA256SUMS..."
-curl -fsSL "$BASE/$TARBALL" -o "$WORKDIR/$TARBALL"
+fetch_tarball "$BASE/$TARBALL" "$WORKDIR/$TARBALL"
 curl -fsSL "$BASE/SHA256SUMS" -o "$WORKDIR/SHA256SUMS"
+describe_rpm "$NAME" "$VER" "$NVR_ARCH"
+describe_done
+RELEASE=$(mink_release)
 ok "Downloads complete"
 
 info "Verifying checksum..."

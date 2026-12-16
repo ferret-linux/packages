@@ -4,21 +4,16 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 NAME=plasma-lookandfeel-fedora
-RELEASE=1.mink
 
 WORKDIR="/tmp/plasma-lookandfeel-fedora-build"
 mkdir -p "$WORKDIR"
 cd "$WORKDIR"
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -26,7 +21,7 @@ fi
 # 1 — Install build dependencies
 # =============================================================================
 info "Installing dependencies..."
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     dnf install -y rpm-build --setopt=install_weak_deps=False -q
 fi
 
@@ -42,8 +37,12 @@ VERSION=$(dnf repoquery plasma-lookandfeel-fedora 2>/dev/null \
 [[ -n "$VERSION" ]] || die "Could not determine plasma-lookandfeel-fedora version"
 ok "Version: $VERSION"
 
-emit_nvr "$NAME" "$VERSION" "$RELEASE" "noarch"
-nvr_done
+# Fedora's own build of this version: a rebuild of it gets one of ours.
+FEDORA_PKGID=$(dnf_pkgid plasma-lookandfeel-fedora)
+describe_source "dnf:plasma-lookandfeel-fedora@$FEDORA_PKGID"
+describe_rpm "$NAME" "$VERSION" "noarch"
+describe_done
+RELEASE=$(mink_release)
 
 # 3 — Write spec
 # =============================================================================

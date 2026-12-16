@@ -9,17 +9,13 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
 ANARCHY_COMMIT=31e0a30d0c23e206244bc569758e636d8f48d269
-RELEASE=1
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -34,19 +30,22 @@ fetch_anarchy "$ANARCHY_COMMIT" "$WORKDIR/anarchy" warren
 SRC="$WORKDIR/anarchy/warren"
 VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' "$SRC/Cargo.toml" | head -1)
 [[ -n "$VERSION" ]] || die "Could not read warren's version from Cargo.toml"
-FULL_RELEASE="${RELEASE}.$(anarchy_snapshot "$WORKDIR/anarchy").mink"
-ok "warren ${VERSION}-${FULL_RELEASE}"
+SNAPSHOT=$(anarchy_snapshot "$WORKDIR/anarchy")
+ok "warren ${VERSION} (${SNAPSHOT})"
 
-emit_nvr warren "$VERSION" "$FULL_RELEASE" "$NVR_ARCH"
-nvr_done
+describe_rpm warren "$VERSION" "$NVR_ARCH" "$SNAPSHOT"
 
 # 2 — Build
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False \
+build_deps \
     rpm-build cargo rust gcc gcc-c++ cmake nasm pkgconf-pkg-config \
     gtk4-devel libadwaita-devel libva-devel libdrm-devel mesa-libgbm-devel \
     vulkan-loader-devel wayland-devel libxkbcommon-devel dbus-devel
+TREES=$(anarchy_trees "$WORKDIR/anarchy" warren)
+describe_source "anarchy:$TREES"
+describe_done
+FULL_RELEASE=$(mink_release "$SNAPSHOT")
 
 info "Building warren..."
 export CARGO_HOME="$WORKDIR/cargo-home" CARGO_TARGET_DIR="$WORKDIR/target"

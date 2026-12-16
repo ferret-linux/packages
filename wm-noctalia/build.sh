@@ -4,19 +4,15 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
 
-# 1 — Install dnf5-plugins & enable COPRs
+# 1 — COPR and Terra
 # =============================================================================
 info "Installing dnf5-plugins..."
 dnf install -y dnf5-plugins --setopt=install_weak_deps=False -q
@@ -29,31 +25,13 @@ dnf install -y --nogpgcheck \
     --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' \
     terra-release -q
 dnf reinstall -y terra-release -q
-dnf makecache --refresh
+dnf makecache --refresh -q
 ok "Terra repo added"
 
-# 2 — Download all packages
+# 2 — Republish
 # =============================================================================
-if (( NVR_MODE )); then
-    emit_dnf_urls \
-        mangowm noctalia-greeter satty nwg-look xcur2png
-    nvr_done
-fi
-
-info "Downloading packages..."
-dnf download mangowm noctalia-greeter satty nwg-look xcur2png \
-    --destdir /output \
-    --arch x86_64 --arch noarch \
-    -q
-
-# Strip epoch prefix (e.g. mangowm-0:0.23.4-1.fc43.x86_64.rpm → mangowm-0.23.4-1.fc43.x86_64.rpm)
-for f in /output/*.rpm; do
-    [[ -f "$f" ]] || continue
-    base=${f##*/}
-    clean=${base//:/-}
-    clean=${clean//^/-}
-    [[ "$base" != "$clean" ]] && mv -- "$f" "/output/$clean"
-done
+republish_dnf mangowm noctalia-greeter satty nwg-look xcur2png
+describe_done
 
 ok "All RPMs ready:"
 ls /output/*.rpm

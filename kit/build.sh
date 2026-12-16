@@ -9,18 +9,14 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
 ANARCHY_COMMIT=e9665bb4ce302db4f1cd9a6d5905983f5af75511
-RELEASE=1
 PROGRAMS=(background launcher status)
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -32,22 +28,24 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # =============================================================================
 info "Fetching kit at ${ANARCHY_COMMIT:0:12}..."
 fetch_anarchy "$ANARCHY_COMMIT" "$WORKDIR/anarchy" kit
-FULL_RELEASE="${RELEASE}.$(anarchy_snapshot "$WORKDIR/anarchy").mink"
+SNAPSHOT=$(anarchy_snapshot "$WORKDIR/anarchy")
 
 declare -A VERSION
 for program in "${PROGRAMS[@]}"; do
     VERSION[$program]=$(< "$WORKDIR/anarchy/kit/$program/VERSION")
-    ok "kit-$program ${VERSION[$program]}-${FULL_RELEASE}"
-    emit_nvr "kit-$program" "${VERSION[$program]}" "$FULL_RELEASE" "$NVR_ARCH"
+    ok "kit-$program ${VERSION[$program]} (${SNAPSHOT})"
+    describe_rpm "kit-$program" "${VERSION[$program]}" "$NVR_ARCH" "$SNAPSHOT"
 done
-nvr_done
-
 # 2 — Build and package each program
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False \
+build_deps \
     rpm-build make gcc pkgconf-pkg-config \
     wayland-devel wayland-protocols-devel pixman-devel freetype-devel libxkbcommon-devel
+TREES=$(anarchy_trees "$WORKDIR/anarchy" kit)
+describe_source "anarchy:$TREES"
+describe_done
+FULL_RELEASE=$(mink_release "$SNAPSHOT")
 
 declare -A SUMMARY=(
     [background]="Solid-colour background for Anarchy's tiny mode"

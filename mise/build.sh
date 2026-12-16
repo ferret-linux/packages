@@ -4,17 +4,12 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 NAME=mise
-RELEASE=1.mink
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -22,10 +17,10 @@ fi
 WORKDIR="$(mktemp -d /tmp/mise-build.XXXXXX)"
 trap 'rm -rf "$WORKDIR"' EXIT
 
-# 1 — Resolve version from upstream COPR (also used by --print-nvr)
+# 1 — Resolve version from upstream COPR (also used by describe)
 # =============================================================================
 info "Installing minimal COPR tooling..."
-if (( NVR_MODE )); then
+if [[ $MODE == "describe" ]]; then
     dnf install -y --setopt=install_weak_deps=False -q dnf5-plugins
 else
     dnf install -y --setopt=install_weak_deps=False -q \
@@ -48,14 +43,14 @@ VERSION="$(basename "$SRPM" | sed -E 's/^mise-([0-9][^-]*)-.*$/\1/')"
     || die "Could not determine version from $(basename "$SRPM")"
 ok "Version: $VERSION"
 
-emit_nvr "$NAME" "$VERSION" "$RELEASE" "$NVR_ARCH"
-nvr_done
-
 # 2 — Build dependencies
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y --setopt=install_weak_deps=False -q \
-    patch python3 gcc nasm openssl-devel cmake cargo rust git
+build_deps patch python3 gcc nasm openssl-devel cmake cargo rust git
+describe_source "srpm:$(basename "$SRPM")@sha256:$(sha256sum "$SRPM" | cut -d' ' -f1)"
+describe_rpm "$NAME" "$VERSION" "$NVR_ARCH"
+describe_done
+RELEASE=$(mink_release)
 ok "Build dependencies installed"
 
 # 3 — Extract and patch the spec
@@ -67,10 +62,10 @@ SPEC="$(find "$WORKDIR" -maxdepth 1 -name 'mise.spec' -print -quit)"
 ok "Spec extracted"
 
 info "Patching spec..."
-python3 - "$SPEC" <<'PY'
+python3 - "$SPEC" "$RELEASE" <<'PY'
 import sys
 
-path = sys.argv[1]
+path, release = sys.argv[1], sys.argv[2]
 text = open(path).read()
 
 replacements = [
@@ -80,7 +75,7 @@ replacements = [
         '\\n\\nmise is managed as part of the operating system image, so /usr is read-only.'
         '\\n\\nUpdate the image instead:\\n\\n  sudo bootc upgrade\\n"',
     ),
-    ('Release:        1%{?dist}', 'Release:        1.mink%{?dist}'),
+    ('Release:        1%{?dist}', f'Release:        {release}%{{?dist}}'),
     (
         'cargo build --profile release --frozen --bin mise --ignore-rust-version',
         'export MISE_NO_PIE=1\n'

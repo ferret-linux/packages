@@ -26,7 +26,9 @@
 #    build_deps SPEC...                      dnf build dependencies; -devel and
 #                                            -static ones count as linked libraries
 #    republish_dnf PKG...                    republish what dnf resolves, as is
+#    dnf_pkgid PKG                           upstream's checksum of what dnf resolves
 #    fetch_tarball URL DEST                  download, recording its sha256
+#    describe_git_tag URL TAG                record the commit a tag points at
 #    gh_latest_release OWNER/REPO            latest GitHub release, no leading v
 #    npm_latest PACKAGE                      npm's latest version
 #    mink_release [INFO]                     the Release: field (build mode)
@@ -52,6 +54,7 @@ esac
 source "$(dirname "${BASH_SOURCE[0]}")/rpm-name.sh"
 
 NVR_DIST=$(rpm --eval '%{dist}')
+# shellcheck disable=SC2034 # used by the recipes that source this
 NVR_ARCH=$(rpm --eval '%{_arch}')
 
 info() { echo "[•] $*"; }
@@ -141,26 +144,46 @@ _republished_name() {
   sanitize_rpm_name "$(sed -E 's/-([0-9]+):/-\1-/' <<<"$1")"
 }
 
+# _dnf_resolved PKG...
+# Prints "<file>\t<pkgid>" for each x86_64 or noarch RPM dnf resolves.
+_dnf_resolved() {
+  local -A pkgids=()
+  local urls url file pkgid
+  urls=$(dnf download --url --arch x86_64 --arch noarch "$@" 2>/dev/null) ||
+    die "dnf cannot resolve: $*"
+  while IFS=$'\t' read -r file pkgid; do
+    pkgids[$file]=$pkgid
+  done < <(_repo_pkgids)
+  while IFS= read -r url; do
+    [[ -n $url ]] || continue
+    file=${url%%\?*}
+    file=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1]))' "${file##*/}")
+    [[ $file == *.src.rpm ]] && continue
+    [[ -n ${pkgids[$file]:-} ]] || die "no checksum in the repo metadata for $file"
+    printf '%s\t%s\n' "$file" "${pkgids[$file]}"
+  done <<<"$urls"
+}
+
+# dnf_pkgid PKG
+# Upstream's checksum of the RPM dnf resolves for PKG, for a recipe that
+# repackages it (helium-drm).
+dnf_pkgid() {
+  local resolved pkgid
+  resolved=$(_dnf_resolved "$1") || exit 1
+  pkgid=$(head -1 <<<"$resolved" | cut -f2)
+  [[ -n $pkgid ]] || die "dnf resolves nothing for $1"
+  printf '%s\n' "$pkgid"
+}
+
 # republish_dnf PKG...
 # Republishes the x86_64 and noarch RPMs dnf resolves for PKG..., unchanged.
 republish_dnf() {
-  local url file pkgid f clean
+  local file pkgid f clean resolved
   if [[ $MODE == "describe" ]]; then
-    local -A pkgids=()
-    local urls
-    urls=$(dnf download --url --arch x86_64 --arch noarch "$@" 2>/dev/null) ||
-      die "dnf cannot resolve: $*"
+    resolved=$(_dnf_resolved "$@") || exit 1
     while IFS=$'\t' read -r file pkgid; do
-      pkgids[$file]=$pkgid
-    done < <(_repo_pkgids)
-    while IFS= read -r url; do
-      [[ -n $url ]] || continue
-      file=${url%%\?*}
-      file=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1]))' "${file##*/}")
-      [[ $file == *.src.rpm ]] && continue
-      [[ -n ${pkgids[$file]:-} ]] || die "no checksum in the repo metadata for $file"
-      _describe republish "$(_republished_name "$file")" "${pkgids[$file]}"
-    done <<<"$urls"
+      _describe republish "$(_republished_name "$file")" "$pkgid"
+    done <<<"$resolved"
     return
   fi
   dnf download -q --destdir /output --arch x86_64 --arch noarch "$@"
@@ -169,6 +192,22 @@ republish_dnf() {
     clean=$(_republished_name "${f##*/}")
     [[ ${f##*/} == "$clean" ]] || mv -- "$f" "/output/$clean"
   done
+}
+
+# describe_git_tag URL TAG
+# Records the commit TAG points at in the repository at URL, so a moved tag
+# counts as a new source.
+describe_git_tag() {
+  [[ $MODE == "describe" ]] || return 0
+  local refs sha
+  command -v git >/dev/null || dnf install -y -q --setopt=install_weak_deps=False git-core >&2
+  refs=$(git ls-remote "$1" "refs/tags/$2" "refs/tags/$2^{}") || die "cannot list tags of $1"
+  # An annotated tag's peeled line names the commit; a lightweight tag has
+  # only the one line, which already does.
+  sha=$(awk -v ref="refs/tags/$2^{}" '$2 == ref {print $1}' <<<"$refs")
+  [[ -n $sha ]] || sha=$(awk -v ref="refs/tags/$2" '$2 == ref {print $1}' <<<"$refs")
+  [[ -n $sha ]] || die "$1 has no tag $2"
+  describe_source "git:$1@$sha"
 }
 
 # fetch_tarball URL DEST

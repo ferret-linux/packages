@@ -9,23 +9,19 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 NAME=gnome-shell-extensions
-RELEASE=1.mink
 
 EGO_BASE="https://extensions.gnome.org"
 ROOT_WORKDIR="/tmp/gnome-shell-extensions-build"
 OUTPUT_DIR="/output"
 mkdir -p "$ROOT_WORKDIR" "$OUTPUT_DIR"
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
 warn() { echo "[!] $*" >&2; }
-die()  { echo "[✗] $*" >&2; exit 1; }
 
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -56,7 +52,7 @@ EXTENSIONS=(
 # 0 — Install build dependencies (once, shared across all extensions)
 # =============================================================================
 info "Installing build dependencies..."
-if (( NVR_MODE )); then
+if [[ $MODE == "describe" ]]; then
     dnf install -y jq curl --setopt=install_weak_deps=False -q
 else
     dnf install -y \
@@ -71,6 +67,12 @@ fi
 ok "Dependencies installed"
 
 # =============================================================================
+# glib2-devel is here for glib-compile-schemas, not linked: describing it as a
+# library would rebuild every extension whenever GLib moves.
+if [[ $MODE == "build" ]]; then
+    RELEASE=$(mink_release)
+fi
+
 # build_extension PK RPM_NAME LICENSE
 #
 # Builds a single extension end-to-end: query e.g.o -> download -> compile
@@ -126,8 +128,8 @@ build_extension() {
     fi
     ok "Latest extension version: $VERSION"
 
-    if (( NVR_MODE )); then
-        emit_nvr "gnome-shell-extension-${RPM_NAME}" "$VERSION" "$RELEASE" "noarch"
+    if [[ $MODE == "describe" ]]; then
+        describe_rpm "gnome-shell-extension-${RPM_NAME}" "$VERSION" "noarch"
         return 0
     fi
 
@@ -339,7 +341,7 @@ for entry in "${EXTENSIONS[@]}"; do
     fi
 done
 
-nvr_done
+describe_done
 
 # 6 — Sanitize filenames in /output (strip RPM epoch/version chars that
 #     aren't filesystem-friendly, e.g. ':' from epoch, '^' from pre-release)

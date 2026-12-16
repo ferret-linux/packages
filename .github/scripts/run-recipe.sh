@@ -6,7 +6,8 @@
 #  for the build: recipes enable repos and install packages, so sharing a
 #  container between packages would leak state.
 #
-#    describe  writes <outdir>/describe.tsv, starting with the recipe's sha256
+#    describe  writes <outdir>/describe.tsv, starting with the sha256 of the
+#              recipe's folder
 #    build     writes the RPMs to <outdir>; needs RELEASE_N
 #
 #  CONTAINER (docker), BUILD_IMAGE and RECIPES (the folder holding
@@ -53,12 +54,15 @@ fi
   "$image" bash "/repo/$package/build.sh" "$mode"
 
 if [[ $mode == "describe" ]]; then
+  # The whole recipe folder: helper files beside build.sh are part of it.
+  recipe_hash=$(cd "${recipe%/build.sh}" && find . -type f -print0 | LC_ALL=C sort -z |
+    xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
   [[ -s $out/describe.tsv ]] || {
     echo "$package described nothing" >&2
     exit 1
   }
   {
-    printf 'recipe\t%s\n' "$(sha256sum "$recipe" | cut -d' ' -f1)"
+    printf 'recipe\t%s\n' "$recipe_hash"
     cat "$out/describe.tsv"
   } >"$out/describe.tsv.new"
   mv "$out/describe.tsv.new" "$out/describe.tsv"

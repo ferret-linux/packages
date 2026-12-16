@@ -8,17 +8,13 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
 
 ANARCHY_COMMIT=31e0a30d0c23e206244bc569758e636d8f48d269
-RELEASE=1
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -33,17 +29,20 @@ fetch_anarchy "$ANARCHY_COMMIT" "$WORKDIR/anarchy" den
 SRC="$WORKDIR/anarchy/den"
 VERSION=$(sed -n 's/^#define DEN_VERSION "\(.*\)"$/\1/p' "$SRC/src/version.h")
 [[ -n $VERSION ]] || die "no DEN_VERSION in src/version.h"
-FULL_RELEASE="${RELEASE}.$(anarchy_snapshot "$WORKDIR/anarchy").mink"
-ok "den ${VERSION}-${FULL_RELEASE}"
+SNAPSHOT=$(anarchy_snapshot "$WORKDIR/anarchy")
+ok "den ${VERSION} (${SNAPSHOT})"
 
-emit_nvr den "$VERSION" "$FULL_RELEASE" "$NVR_ARCH"
-nvr_done
+describe_rpm den "$VERSION" "$NVR_ARCH" "$SNAPSHOT"
 
 # 2 — Build
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False \
+build_deps \
     rpm-build make gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel
+TREES=$(anarchy_trees "$WORKDIR/anarchy" den)
+describe_source "anarchy:$TREES"
+describe_done
+FULL_RELEASE=$(mink_release "$SNAPSHOT")
 
 info "Building den..."
 mkdir -p "$WORKDIR/build"

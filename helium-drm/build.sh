@@ -4,14 +4,10 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -22,7 +18,7 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # 1 — Dependencies
 # =============================================================================
 info "Installing dependencies..."
-if (( NVR_MODE )); then
+if [[ $MODE == "describe" ]]; then
     dnf install -y --setopt=install_weak_deps=False -q \
         dnf5-plugins fedora-workstation-repositories
 else
@@ -36,7 +32,7 @@ dnf copr enable -y imput/helium -q
 info "Enabling Google Chrome repo..."
 dnf config-manager setopt google-chrome.enabled=1
 
-if (( NVR_MODE )); then
+if [[ $MODE == "describe" ]]; then
     # The COPR exposes both a .src.rpm and the binary RPM; --url may list the
     # source first. Pick the x86_64 binary explicitly so the probe matches the
     # x86_64 RPM the real build produces from the installed helium-bin.
@@ -46,9 +42,12 @@ if (( NVR_MODE )); then
             | awk -F/ '$NF ~ /^helium-bin-.*\.rpm$/ && $NF !~ /\.src\.rpm$/ { print $NF; exit }'
     )"
     [[ -n "$HELIUM_FILE" ]] || die "Could not resolve helium-bin binary RPM"
-    HELIUM_FILE="$(sanitize_rpm_name "$HELIUM_FILE")"
-    emit_raw_nvr "helium-drm-${HELIUM_FILE#helium-bin-}"
-    nvr_done
+    # helium-drm is helium-bin repackaged with Chrome's Widevine, under
+    # helium-bin's version: a new upstream build of either means a new one.
+    HELIUM_PKGID=$(dnf_pkgid helium-bin)
+    CHROME_PKGID=$(dnf_pkgid google-chrome-stable)
+    describe_republish "helium-drm-${HELIUM_FILE#helium-bin-}" "$HELIUM_PKGID+$CHROME_PKGID"
+    describe_done
 fi
 
 info "Installing helium-bin..."

@@ -8,18 +8,10 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 VERSION=0.1.26
-RELEASE=1.mink
-
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-emit_nvr playwright-cli "$VERSION" "$RELEASE" noarch
-nvr_done
 
 rm -rf /root
 mkdir -p /root/
@@ -30,7 +22,11 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # 1 — Install the package into a staging prefix
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False rpm-build nodejs npm
+build_deps rpm-build nodejs npm
+describe_source "npm:@playwright/cli@${VERSION}"
+describe_rpm playwright-cli "$VERSION" noarch
+describe_done
+RELEASE=$(mink_release)
 
 STAGE="$WORKDIR/stage"
 info "Installing @playwright/cli ${VERSION}..."

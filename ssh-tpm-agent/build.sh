@@ -7,17 +7,12 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
-RELEASE=1.mink
 URL=https://github.com/Foxboron/ssh-tpm-agent
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -36,19 +31,19 @@ TAG=$(git ls-remote --tags "$URL.git" \
 VERSION=${TAG#v}
 ok "ssh-tpm-agent ${VERSION}"
 
-emit_nvr ssh-tpm-agent "$VERSION" "$RELEASE" "$NVR_ARCH"
-nvr_done
-
 WORKDIR=$(mktemp -d)
 trap 'rm -rf "$WORKDIR"' EXIT
 
 # 2 — Build and stage
 # =============================================================================
 info "Installing build dependencies..."
-dnf install -y -q --setopt=install_weak_deps=False rpm-build golang gcc make openssl-devel rubygem-asciidoctor
+build_deps rpm-build golang gcc make openssl-devel rubygem-asciidoctor
 
 info "Downloading ssh-tpm-agent ${TAG}..."
-curl -fsSL "$URL/archive/refs/tags/${TAG}.tar.gz" -o "$WORKDIR/src.tar.gz"
+fetch_tarball "$URL/archive/refs/tags/${TAG}.tar.gz" "$WORKDIR/src.tar.gz"
+describe_rpm ssh-tpm-agent "$VERSION" "$NVR_ARCH"
+describe_done
+RELEASE=$(mink_release)
 tar -xf "$WORKDIR/src.tar.gz" -C "$WORKDIR"
 SRC="$WORKDIR/ssh-tpm-agent-${VERSION}"
 [[ -f "$SRC/Makefile" ]] || die "Unexpected archive layout"

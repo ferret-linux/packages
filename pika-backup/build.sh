@@ -4,22 +4,17 @@
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../.github/scripts/nvr.sh"
+# shellcheck source=../.github/scripts/lib.sh
+source "${FERRET_LIB:?}"
 
 NAME=pika-backup
-RELEASE=1.mink
 
 WORKDIR="/tmp/pika-backup-build"
 STAGING="$WORKDIR/staging"
 RPMBUILD="$WORKDIR/rpmbuild"
 mkdir -p "$WORKDIR"
 
-info() { echo "[•] $*"; }
-ok()   { echo "[✓] $*"; }
-die()  { echo "[✗] $*" >&2; exit 1; }
-
-if ! (( NVR_MODE )); then
+if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
@@ -27,22 +22,9 @@ fi
 # 1 — Install build dependencies
 # =============================================================================
 info "Installing build dependencies..."
-if (( NVR_MODE )); then
-    dnf install -y --setopt=install_weak_deps=False -q git
-else
-    dnf install -y \
-        rust cargo \
-        meson \
-        rpm-build \
-        gettext \
-        glib2-devel \
-        openssl-devel \
-        gtk4-devel \
-        libadwaita-devel \
-        yelp-tools \
-        git \
-        --setopt=install_weak_deps=False -q
-fi
+dnf install -y --setopt=install_weak_deps=False -q git
+build_deps rust cargo meson rpm-build gettext yelp-tools \
+    glib2-devel openssl-devel gtk4-devel libadwaita-devel
 ok "Dependencies installed"
 
 # 2 — Detect latest stable tag
@@ -70,8 +52,10 @@ TAG=$(git ls-remote --tags https://github.com/pika-backup/pika-backup.git \
 [[ -n "$TAG" ]] || die "Could not resolve tag for version $VERSION"
 ok "Tag: $TAG"
 
-emit_nvr "$NAME" "$VERSION" "$RELEASE" "$NVR_ARCH"
-nvr_done
+describe_git_tag https://github.com/pika-backup/pika-backup.git "$TAG"
+describe_rpm "$NAME" "$VERSION" "$NVR_ARCH"
+describe_done
+RELEASE=$(mink_release)
 
 # 3 — Clone source
 # =============================================================================
