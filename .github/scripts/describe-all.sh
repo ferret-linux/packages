@@ -2,9 +2,13 @@
 # =============================================================================
 #  describe-all.sh <outdir> [package...]
 #
-#  Describes every recipe (or the named ones) into <outdir>/<package>.tsv,
-#  JOBS (4) at a time. Fails if any recipe fails to describe, so a plan is
-#  never made from a partial set: a package left out would look removed.
+#  Describes every recipe here and every app in the anarchy repo's
+#  packaging/pins (or the named ones) into <outdir>/<package>.tsv, JOBS (4)
+#  at a time. Fails if any fails to describe, so a plan is never made from a
+#  partial set: a package left out would look removed.
+#
+#  ANARCHY_PINS names the pins file; without it, main's is fetched into
+#  <outdir>/../anarchy-pins and used for every package.
 # =============================================================================
 set -euo pipefail
 
@@ -17,10 +21,29 @@ out=$(cd "$out" && pwd)
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 
-packages=()
+if [[ -z ${ANARCHY_PINS:-} ]]; then
+  ANARCHY_PINS="$out/../anarchy-pins"
+  gh api -H 'Accept: application/vnd.github.raw' \
+    'repos/itzNOELdev/anarchy/contents/packaging/pins?ref=main' > "$ANARCHY_PINS"
+fi
+ANARCHY_PINS=$(cd "$(dirname "$ANARCHY_PINS")" && pwd)/$(basename "$ANARCHY_PINS")
+export ANARCHY_PINS
+
+all=()
 for recipe in "$recipes"/*/build.sh; do
   package=${recipe%/build.sh}
-  package=${package##*/}
+  all+=("${package##*/}")
+done
+while read -r key _; do
+  if [[ -f $recipes/$key/build.sh ]]; then
+    echo "packaging/pins names $key, which is also a recipe here" >&2
+    exit 1
+  fi
+  all+=("$key")
+done < <(grep -E '^[a-z0-9-]+ [0-9a-f]{40}$' "$ANARCHY_PINS")
+
+packages=()
+for package in "${all[@]}"; do
   if (($# > 0)) && ! printf '%s\n' "$@" | grep -qxF "$package"; then
     continue
   fi

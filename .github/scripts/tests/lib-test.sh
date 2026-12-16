@@ -42,6 +42,42 @@ check "build writes exactly the RPM at the release it was given" \
 check "republish names the upstream file and its pkgid" \
   grep -qP '^republish\ttzdata-\S+\.noarch\.rpm\t[0-9a-f]{64}$' "$work/republish/describe.tsv"
 
+# An Anarchy app: its recipe and code live in the anarchy repo, at the commit
+# packaging/pins names; a local repository stands in for it.
+repo="$work/anarchy"
+git init -q -b main "$repo"
+git -C "$repo" config uploadpack.allowFilter true
+git -C "$repo" config uploadpack.allowAnySHA1InWant true
+mkdir -p "$repo/app/packaging" "$repo/extra" "$repo/other"
+echo 2.5 > "$repo/app/VERSION"
+echo extra > "$repo/extra/file"
+echo other > "$repo/other/file"
+cat > "$repo/app/packaging/build.sh" <<'EOF'
+#!/bin/bash
+# anarchy:folders=extra
+set -euo pipefail
+source "${FERRET_LIB:?}"
+[[ -f $SRC/../extra/file && ! -e $SRC/../other ]] || die "wrong folders checked out"
+describe_rpm app "$(< "$SRC/VERSION")" noarch "$ANARCHY_SNAPSHOT"
+describe_done
+EOF
+git -C "$repo" add -A
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -qm app
+commit=$(git -C "$repo" rev-parse HEAD)
+snapshot=$(TZ=UTC git -C "$repo" log -1 --abbrev=7 --date=format-local:%Y%m%d --format='%cdgit%h')
+trees="app=$(git -C "$repo" rev-parse HEAD:app),extra=$(git -C "$repo" rev-parse HEAD:extra)"
+printf '# pins\napp %s\n' "$commit" > "$work/pins"
+
+ANARCHY_GIT="file://$repo" ANARCHY_PINS="$work/pins" \
+  "$scripts/run-recipe.sh" describe app "$work/app" >"$work/app.log" 2>&1 || cat "$work/app.log" >&2
+a="$work/app/describe.tsv"
+check "a pinned app is described from its folder at the pin" grep -qxP "rpm\tapp\t2\.5\tnoarch\t$snapshot" "$a"
+check "a pinned app's source is its folders' trees" grep -qxF "$(printf 'source\tanarchy:%s' "$trees")" "$a"
+check "a pinned app's recipe is hashed" grep -qP '^recipe\t[0-9a-f]{64}$' "$a"
+
+printf 'hello %s\n' "$commit" > "$work/clash"
+check "a pin named like a recipe here is refused" bash -c "! ANARCHY_PINS='$work/clash' '$scripts/describe-all.sh' '$work/all' >/dev/null 2>&1"
+
 check "an unknown mode is refused" bash -c "! '$container' run --rm -v '$scripts:/helpers:ro' -v '$here/fixtures:/repo:ro' \
   -e FERRET_LIB=/helpers/lib.sh '$image' bash /repo/hello/build.sh bogus >/dev/null 2>&1"
 

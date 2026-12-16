@@ -1,21 +1,16 @@
 #!/bin/bash
 # =============================================================================
-#  wm-hyprland/build.sh  —  Anarchy's Hyprland stack, and collar built for it
+#  wm-hyprland/build.sh  —  Anarchy's Hyprland stack
 #
 #  Republishes the Hyprland stack from the lionheartp/Hyprland COPR and the
-#  JetBrains Mono Nerd Font from Terra, and builds collar (Anarchy's titlebar
-#  plugin) from the Anarchy repo. A Hyprland plugin loads only into the exact
-#  Hyprland it was compiled against, so collar is built here, against this
-#  COPR's hyprland-devel, requires that exact build, and moves with it.
+#  JetBrains Mono Nerd Font from Terra. collar, the titlebar plugin built
+#  against this COPR's exact hyprland-devel, is packaged from the anarchy
+#  repo (collar/packaging/build.sh) and rebuilt whenever that moves.
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
-source "$SCRIPT_DIR/../.github/scripts/anarchy-src.sh"
-
-ANARCHY_COMMIT=e9665bb4ce302db4f1cd9a6d5905983f5af75511
 
 # Everything the stack pulls from the COPR on a Mink base; the rest comes from
 # Fedora.
@@ -30,9 +25,6 @@ if [[ $MODE == "build" ]]; then
     rm -rf /root
     mkdir -p /root/
 fi
-
-WORKDIR=$(mktemp -d)
-trap 'rm -rf "$WORKDIR"' EXIT
 
 # 1 — Repos
 # =============================================================================
@@ -50,81 +42,10 @@ dnf reinstall -y terra-release -q
 dnf makecache --refresh -q
 ok "Repos ready"
 
-# 2 — collar's version: its VERSION file, the pinned commit, and the exact
-#     Hyprland build it is compiled against
-# =============================================================================
-info "Fetching collar at ${ANARCHY_COMMIT:0:12}..."
-fetch_anarchy "$ANARCHY_COMMIT" "$WORKDIR/anarchy" collar
-COLLAR_SRC="$WORKDIR/anarchy/collar"
-COLLAR_VERSION=$(< "$COLLAR_SRC/VERSION")
-SNAPSHOT=$(anarchy_snapshot "$WORKDIR/anarchy")
-
-HYPRLAND_EVR=$(dnf repoquery -q --latest-limit=1 --arch x86_64 --qf '%{version}-%{release}\n' hyprland | tail -1)
-[[ -n "$HYPRLAND_EVR" ]] || die "Could not resolve hyprland in the COPR"
-HYPRLAND_VR="${HYPRLAND_EVR%"$NVR_DIST"}"
-COLLAR_INFO="hypr${HYPRLAND_VR//-/_}.${SNAPSHOT}"
-ok "collar ${COLLAR_VERSION} (${COLLAR_INFO}) for hyprland ${HYPRLAND_EVR}"
-
-# 3 — Republish, and collar's build dependencies
+# 2 — Republish
 # =============================================================================
 republish_dnf "${COPR_PACKAGES[@]}" "${TERRA_PACKAGES[@]}"
-build_deps rpm-build cmake gcc-c++ pkgconf-pkg-config \
-    "hyprland-devel = ${HYPRLAND_EVR}" hyprgraphics-devel \
-    libdrm-devel libinput-devel systemd-devel pixman-devel \
-    wayland-devel libxkbcommon-devel
-describe_source "anarchy:collar=$(git -C "$WORKDIR/anarchy" rev-parse HEAD:collar)"
-describe_rpm collar "$COLLAR_VERSION" "$NVR_ARCH" "$COLLAR_INFO"
 describe_done
-COLLAR_RELEASE=$(mink_release "$COLLAR_INFO")
 
-# 4 — collar
-# =============================================================================
-info "Building collar..."
-cmake -S "$COLLAR_SRC" -B "$WORKDIR/collar-build" \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-cmake --build "$WORKDIR/collar-build" -j"$(nproc)"
-DESTDIR="$WORKDIR/collar-stage" cmake --install "$WORKDIR/collar-build"
-[[ -f "$WORKDIR/collar-stage/usr/lib/collar/collar.so" ]] || die "collar.so was not installed"
-
-RPMBUILD="$WORKDIR/rpmbuild"
-mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-cat > "$RPMBUILD/SPECS/collar.spec" <<SPEC
-%global debug_package %{nil}
-
-Name:           collar
-Version:        ${COLLAR_VERSION}
-Release:        ${COLLAR_RELEASE}%{?dist}
-Summary:        Titlebars for floating windows in Anarchy's Hyprland
-License:        BSD-3-Clause AND MIT
-URL:            https://github.com/itzNOELdev/anarchy/tree/main/collar
-Requires:       hyprland = ${HYPRLAND_EVR}
-
-%description
-collar is the Hyprland plugin that draws titlebars on Anarchy's floating
-windows. It is Anarchy's copy of omarchy-hyprland-titlebars, and loads only
-into the Hyprland build it was compiled against.
-
-%install
-install -Dm755 "$WORKDIR/collar-stage/usr/lib/collar/collar.so" %{buildroot}/usr/lib/collar/collar.so
-install -Dm644 "$COLLAR_SRC/LICENSE" %{buildroot}/usr/share/licenses/collar/LICENSE
-install -Dm644 "$COLLAR_SRC/LICENSE.MIT" %{buildroot}/usr/share/licenses/collar/LICENSE.MIT
-
-%files
-%dir /usr/lib/collar
-/usr/lib/collar/collar.so
-%license /usr/share/licenses/collar/LICENSE
-%license /usr/share/licenses/collar/LICENSE.MIT
-
-%changelog
-* $(date '+%a %b %d %Y') packages <actions@github.com> - ${COLLAR_VERSION}-${COLLAR_RELEASE}
-- Automated build
-SPEC
-
-rpmbuild --define "_topdir $RPMBUILD" -bb "$RPMBUILD/SPECS/collar.spec" 2>&1
-RPM_FILE=$(find "$RPMBUILD/RPMS" -name "collar-*.rpm" | head -1)
-[[ -f "$RPM_FILE" ]] || die "collar RPM not found after build"
-cp "$RPM_FILE" /output/
-rpm -qp --requires "$RPM_FILE"
-
-ok "All RPMs ready:"
+ok "RPMs ready:"
 ls /output/*.rpm
