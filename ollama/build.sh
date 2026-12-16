@@ -82,11 +82,10 @@ CUDA_HOST_HARDEN="-Xcompiler=-fPIE,-fstack-protector-strong,-fstack-clash-protec
 # The three passes compile the same llama.cpp; ccache compiles it once.
 export CCACHE_DIR="$WORKDIR/ccache" CCACHE_MAXSIZE=20G
 
-# Real code for every GPU generation CUDA 13 supports, plus PTX for future
-# ones. Ollama only allows f16, q8_0 and q4_0 KV caches, which the default
+# The same GPU targets as llama-cpp (see there). Ollama only allows f16, q8_0 and q4_0 KV caches, which the default
 # flash-attention kernels cover, and splits models across GPUs by layer, so
 # no FA_ALL_QUANTS and no NCCL (upstream builds without it too).
-CUDA_ARCHS="75-real;80-real;86-real;89-real;90-real;100-real;120a-real;90-virtual"
+CUDA_ARCHS="86-real;89-real;120a-real;90-virtual"
 
 STAGE="$WORKDIR/stage"
 TIMEFORMAT='[•] %R s wall, %U s user, %S s system'
@@ -109,7 +108,7 @@ runner llama_cuda_v13_user_arch llama-server-cuda_v13 \
     -DCMAKE_CUDA_FLAGS="-t 4 $CUDA_HOST_HARDEN" \
     -DCMAKE_CUDA_ARCHITECTURES="$CUDA_ARCHS" \
     -DGGML_CUDA_NCCL=OFF
-grep -q 'Using CMAKE_CUDA_ARCHITECTURES=75-real' "$WORKDIR/llama_cuda_v13_user_arch.log" ||
+grep -qF "Using CMAKE_CUDA_ARCHITECTURES=$CUDA_ARCHS " "$WORKDIR/llama_cuda_v13_user_arch.log" ||
     die "CUDA architectures were not taken as given"
 ccache -s | sed -n '1,6p' || true
 
@@ -226,8 +225,9 @@ Summary:        CUDA backend for Ollama
 Requires:       %{name}%{?_isa} = %{version}-%{release}
 
 %description nvidia
-Ollama's CUDA backend, with code for every GPU generation CUDA 13
-supports (RTX 20 to RTX 50, A100, H100, B200).
+Ollama's CUDA backend: pre-compiled for RTX 30, 40 and 50, and JIT-compiled
+on first load for H100, B200 and newer GPUs. Older GPUs (RTX 20, GTX 16) use
+the Vulkan backend.
 
 %install
 cp -a "$STAGE"/. %{buildroot}/

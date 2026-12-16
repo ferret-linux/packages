@@ -74,10 +74,9 @@ export LDFLAGS="-Wl,-z,relro -Wl,-z,now -Wl,--as-needed -specs=/usr/lib/rpm/redh
 # PIE link above (CMake adds -fPIC after it for shared libraries).
 CUDA_HOST_HARDEN="-Xcompiler=-fPIE,-fstack-protector-strong,-fstack-clash-protection,-fcf-protection"
 
-# Real code for every GPU generation CUDA 13 supports, plus PTX for future
-# ones. No GGML_CUDA_FA_ALL_QUANTS: whisper does not use quantized KV caches.
+# The same GPU targets as llama-cpp (see there). No GGML_CUDA_FA_ALL_QUANTS: whisper does not use quantized KV caches.
 # No NCCL: whisper runs on one GPU.
-CUDA_ARCHS="75-real;80-real;86-real;89-real;90-real;100-real;120a-real;90-virtual"
+CUDA_ARCHS="86-real;89-real;120a-real;90-virtual"
 
 BUILD="$WORKDIR/build"
 info "Configuring..."
@@ -110,7 +109,7 @@ cmake -S "$SRC" -B "$BUILD" -G Ninja \
     -DWHISPER_CURL=ON \
     -DWHISPER_COMMON_FFMPEG=ON \
     2>&1 | tee "$WORKDIR/configure.log"
-grep -q 'Using CMAKE_CUDA_ARCHITECTURES=75-real' "$WORKDIR/configure.log" ||
+grep -qF "Using CMAKE_CUDA_ARCHITECTURES=$CUDA_ARCHS " "$WORKDIR/configure.log" ||
     die "CUDA architectures were not taken as given"
 ok "Configured"
 
@@ -185,8 +184,9 @@ Summary:        CUDA backend for whisper.cpp
 Requires:       %{name}%{?_isa} = %{version}-%{release}
 
 %description nvidia
-ggml's CUDA backend for whisper.cpp, with code for every GPU generation CUDA
-supports (RTX 20 to RTX 50, A100, H100, B200).
+ggml's CUDA backend for whisper.cpp: pre-compiled for RTX 30, 40 and 50, and
+JIT-compiled on first load for H100, B200 and newer GPUs. Older GPUs (RTX 20,
+GTX 16) use the Vulkan backend.
 
 %install
 cp -a "$STAGE"/. %{buildroot}/

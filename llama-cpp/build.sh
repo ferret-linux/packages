@@ -111,10 +111,12 @@ export LDFLAGS="-Wl,-z,relro -Wl,-z,now -Wl,--as-needed -specs=/usr/lib/rpm/redh
 CUDA_HOST_HARDEN="-Xcompiler=-fPIE,-fstack-protector-strong,-fstack-clash-protection,-fcf-protection"
 export CARGO_HOME="$WORKDIR/cargo-home"
 
-# CUDA: real code for every GPU generation CUDA 13 supports, so nothing is
-# JIT-compiled on first load (RTX 20/GTX 16, A100, RTX 30, RTX 40, H100,
-# B200/B300, RTX 50 with native FP4), plus PTX for future GPUs.
-CUDA_ARCHS="75-real;80-real;86-real;89-real;90-real;100-real;120a-real;90-virtual"
+# CUDA: pre-compiled code for desktop GPUs (RTX 30, RTX 40, RTX 50 with
+# native FP4), the same set upstream's releases build, plus PTX that H100,
+# B200 and future GPUs JIT-compile on first load. RTX 20/GTX 16 and A100
+# use the Vulkan backend: compiling for every generation took about 23.5
+# CPU-hours, too close to a 4-core runner's 6-hour job limit.
+CUDA_ARCHS="86-real;89-real;120a-real;90-virtual"
 
 BUILD="$WORKDIR/build"
 info "Configuring..."
@@ -155,7 +157,7 @@ cmake -S "$SRC" -B "$BUILD" -G Ninja \
     2>&1 | tee "$WORKDIR/configure.log"
 # ggml only warns when NCCL is missing; that build would quietly lack it.
 ! grep -q 'NCCL not found' "$WORKDIR/configure.log" || die "NCCL was not found"
-grep -q 'Using CMAKE_CUDA_ARCHITECTURES=75-real' "$WORKDIR/configure.log" ||
+grep -qF "Using CMAKE_CUDA_ARCHITECTURES=$CUDA_ARCHS " "$WORKDIR/configure.log" ||
     die "CUDA architectures were not taken as given"
 ok "Configured"
 
@@ -222,9 +224,10 @@ Summary:        CUDA backend for llama.cpp
 Requires:       %{name}%{?_isa} = %{version}-%{release}
 
 %description nvidia
-ggml's CUDA backend for llama.cpp, with code for every GPU generation CUDA
-${CUDA_MAJOR} supports (RTX 20 to RTX 50, A100, H100, B200), flash attention
-for every KV cache type, and NCCL for splitting one model across GPUs.
+ggml's CUDA backend for llama.cpp: pre-compiled for RTX 30, 40 and 50, and
+JIT-compiled on first load for H100, B200 and newer GPUs. Flash attention for
+every KV cache type, and NCCL for splitting one model across GPUs. Older GPUs
+(RTX 20, GTX 16) use the Vulkan backend.
 
 %install
 cp -a "$STAGE"/. %{buildroot}/

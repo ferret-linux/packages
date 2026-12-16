@@ -97,27 +97,26 @@ Legend: ✅ verified against the source named · 🔬 to confirm in the first bu
   -DGGML_CUDA=ON -DCMAKE_CUDA_COMPILER=/usr/bin/nvcc -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-15
   -DGGML_CUDA_NCCL=             # ON for llama-cpp (section 6a); OFF for ollama (as upstream) and whisper
   -DGGML_CUDA_FA_ALL_QUANTS=    # ON for llama-cpp only (its users can mix cache types); OFF for ollama and whisper (D2)
-  -DCMAKE_CUDA_ARCHITECTURES="75-real;80-real;86-real;89-real;90-real;100-real;120a-real;90-virtual"
+  -DCMAKE_CUDA_ARCHITECTURES="86-real;89-real;120a-real;90-virtual"
   ```
-- **GPU coverage (all real, pre-compiled code, so there is no JIT pause on first load):**
+- **GPU coverage:** desktop GPUs get pre-compiled code (no JIT pause on first load):
 
-  | Arch | GPUs |
-  |---|---|
-  | 75 | RTX 20 / GTX 16 |
-  | 80 | A100 |
-  | 86 | RTX 30 |
-  | 89 | RTX 40 |
-  | 90 | H100 |
-  | 100 | B200 |
-  | 120a | RTX 50, with native FP4 |
+  | Arch | GPUs | How |
+  |---|---|---|
+  | 86 | RTX 30 | real |
+  | 89 | RTX 40 | real |
+  | 120a | RTX 50, with native FP4 | real |
+  | 90 and newer | H100, B200, future GPUs | `90-virtual` PTX, JIT-compiled on first load |
+  | 75, 80 | RTX 20 / GTX 16, A100 | no CUDA: the Vulkan backend runs them |
 
-  - `90-virtual` adds PTX, so future GPUs can still JIT-compile it.
-  - CUDA 13 can't target anything older than 75.
-  - Upstream ollama ships only `-virtual` (everything JIT-compiled), and upstream llama.cpp is real only for
-    86, 89 and 120a.
+  - Datacenter targets (80, 90, 100) and Turing (75) were dropped to keep the CUDA build inside a 4-core runner's
+    6-hour job limit: with all eight, llama-cpp took about 23.5 CPU-hours, about 5.9 hours on 4 cores.
+  - PTX only runs on GPUs at or above its own arch, so `90-virtual` can't cover 75 or 80.
+  - The list matches upstream llama.cpp's own releases, which are real only for 86, 89 and 120a.
+  - Upstream ollama ships only `-virtual` (everything JIT-compiled).
 - **Runtime dependencies:** generated automatically from the ELF files: `libcublas.so.13`, `libcudart.so.13`,
   `libcuda.so.1` (and `libnccl.so.2` for llama-cpp). The `-nvidia` images get these from `nvidia.sh` and `cuda.sh`.
-- **Build gates:** each recipe fails if the architecture list was not taken (`Using CMAKE_CUDA_ARCHITECTURES=75-real`
+- **Build gates:** each recipe fails if the architecture list was not taken (`Using CMAKE_CUDA_ARCHITECTURES=` followed by the whole list
   in the configure log), if `libggml-cuda.so` doesn't link the CUDA libraries, or if CUDA libraries were bundled.
   llama-cpp also fails when ggml reports "NCCL not found", which it otherwise only warns about.
 
