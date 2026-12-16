@@ -194,9 +194,10 @@ class Finalize(unittest.TestCase):
         return r.gate(cand, prev, set(before), set(after)), prev, cand_entry
 
     def test_gate_reverts_regression(self):
-        (m, reverted), prev, _ = self.gate_case(before=(), after={"qtengine"})
+        (m, reverted), prev, cand = self.gate_case(before=(), after={"qtengine"})
         self.assertEqual(reverted, ["qt"])
-        self.assertEqual(m["packages"]["qt"], dict(prev["packages"]["qt"], closure_ok=True))
+        self.assertEqual(m["packages"]["qt"], dict(prev["packages"]["qt"], closure_ok=True,
+                                                   rejected=cand["fingerprint"]))
 
     def test_gate_keeps_when_old_also_broken(self):
         (m, reverted), _, cand = self.gate_case(before={"qtengine"}, after={"qtengine"})
@@ -207,6 +208,28 @@ class Finalize(unittest.TestCase):
         (m, reverted), _, cand = self.gate_case(before=(), after={"qtengine"}, previous=False)
         self.assertEqual(reverted, [])
         self.assertEqual(m["packages"]["qt"], dict(cand, closure_ok=False))
+
+    def test_gate_revert_is_not_retried(self):
+        # A build the gate put back is not built again from the same inputs
+        # every run; a change in them, or forcing it, builds again.
+        (m, reverted), prev, cand = self.gate_case(before=(), after={"qtengine"})
+        d_new = describe(rpms=QT["rpms"], links={"qt6-qtbase-devel": "6.12.1"})
+        again = plan_one(d_new, m["packages"]["qt"])
+        self.assertEqual(again["action"], "hold")
+        self.assertIn("its last build did not install", again["reasons"])
+        self.assertEqual(plan_one(d_new, m["packages"]["qt"], forced={"pkg"})["action"], "build")
+        newer = describe(rpms=QT["rpms"], links={"qt6-qtbase-devel": "6.12.2"})
+        self.assertEqual(plan_one(newer, m["packages"]["qt"])["action"], "build")
+
+    def test_gate_leaves_entries_not_built_this_run(self):
+        # Kept packages that stop installing keep closure_ok, so the next
+        # plan still rebuilds them once.
+        d = describe(**QT)
+        e = entry_for(d, 2)
+        cand = {"version": 1, "packages": {"qt": e}}
+        m, reverted = r.gate(cand, {"version": 1, "packages": {"qt": e}}, set(), {"qtengine"})
+        self.assertEqual((reverted, m["packages"]["qt"]), ([], e))
+        self.assertEqual(plan_one(d, m["packages"]["qt"], broken={"qtengine"})["action"], "build")
 
     def test_gate_marks_installable_packages(self):
         (m, reverted), _, cand = self.gate_case(before={"qtengine"}, after=())

@@ -256,6 +256,13 @@ def plan(manifest, describes, published, forced, broken):
                 packages[key] = {"action": "hold", "reasons": [backwards], "n": prev.get("n", 0),
                                  "expected": list(prev.get("assets", {})), "entry": prev}
                 continue
+        if prev is not None and prev.get("rejected") == fingerprint(d) and key not in forced:
+            # The gate put this package back last time because a build from
+            # exactly these inputs did not install: building it again would
+            # only fail the same way, every run.
+            packages[key] = {"action": "hold", "reasons": ["its last build did not install"],
+                             "n": prev.get("n", 0), "expected": list(prev.get("assets", {})), "entry": prev}
+            continue
         if prev is None:
             reasons = ["new package"]
         else:
@@ -357,17 +364,24 @@ def gate(candidate, previous, broken_before, broken_after):
     """The manifest to publish once the closure check has run on candidate.
 
     A package built this run that no longer installs, where its previous
-    entry did, goes back to that entry; anything else that fails stays, with
-    closure_ok false. Returns the manifest and the reverted keys."""
+    entry did, goes back to that entry, marked with the fingerprint that was
+    rejected so the next plan does not build it again from the same inputs.
+    A new build that fails where the previous one failed too stays, with
+    closure_ok false. An entry not built this run is left as it is: if it
+    stopped installing, the next plan rebuilds it. Returns the manifest and
+    the reverted keys."""
     old = (previous or {}).get("packages", {})
     packages, reverted = {}, []
     for key, e in sorted(candidate["packages"].items()):
+        prev = old.get(key)
+        if prev is not None and prev == e:
+            packages[key] = e
+            continue
         if not package_names(e) & broken_after:
             packages[key] = dict(e, closure_ok=True)
             continue
-        prev = old.get(key)
-        if prev is not None and prev != e and not package_names(prev) & broken_before:
-            packages[key] = dict(prev, closure_ok=True)
+        if prev is not None and not package_names(prev) & broken_before:
+            packages[key] = dict(prev, closure_ok=True, rejected=e["fingerprint"])
             reverted.append(key)
         else:
             packages[key] = dict(e, closure_ok=False)
