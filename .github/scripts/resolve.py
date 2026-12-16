@@ -279,6 +279,29 @@ def plan(manifest, describes, published, forced, broken):
     return {"packages": packages, "previous": manifest}
 
 
+def _version_n(e):
+    rpms = e.get("rpms") or []
+    if not rpms:
+        return "republished"
+    return f"{rpms[0][1]}-{e.get('n', 0)}"
+
+
+def summary(p):
+    """A markdown table of what this plan builds or holds, and why."""
+    previous = (p.get("previous") or {}).get("packages", {})
+    rows = []
+    for key, v in sorted(p["packages"].items()):
+        if v["action"] not in ("build", "hold"):
+            continue
+        prev = previous.get(key)
+        old = _version_n(prev) if prev else "new"
+        new = _version_n(v["entry"]) if v["action"] == "build" else "held"
+        rows.append(f"| {key} | {old} → {new} | {'; '.join(v['reasons'])} |")
+    if not rows:
+        return "Nothing to rebuild."
+    return "\n".join(["| Package | Old → new | Reason |", "| --- | --- | --- |", *rows])
+
+
 def matrix(p):
     rows = [{"package": key, "release_n": v["n"], "expected": v["expected"]}
             for key, v in sorted(p["packages"].items()) if v["action"] == "build"]
@@ -448,6 +471,10 @@ def cmd_assets(args):
         print(name)
 
 
+def cmd_summary(args):
+    print(summary(json.loads(Path(args.plan).read_text())))
+
+
 def cmd_gate(args):
     candidate = json.loads(Path(args.manifest).read_text())
     previous = json.loads(Path(args.previous).read_text()) if args.previous and Path(args.previous).exists() else None
@@ -485,6 +512,9 @@ def main(argv=None):
     p = sub.add_parser("assets")
     p.add_argument("--manifest", required=True)
     p.set_defaults(func=cmd_assets)
+    p = sub.add_parser("summary")
+    p.add_argument("--plan", required=True)
+    p.set_defaults(func=cmd_summary)
     p = sub.add_parser("gate")
     p.add_argument("--manifest", required=True)
     p.add_argument("--previous")

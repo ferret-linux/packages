@@ -159,6 +159,10 @@ jobs:
             --describe-dir state/describe --force state/force.txt --broken state/broken.txt \
             --out state/plan.json --matrix state/matrix.json
           echo "matrix=$(cat state/matrix.json)" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Plan"
+            python3 .github/scripts/resolve.py summary --plan state/plan.json
+          } >> "$GITHUB_STEP_SUMMARY"
           if [[ $(jq '.include | length' state/matrix.json) -gt 0 ]]; then
             echo "any=true" >> "$GITHUB_OUTPUT"
           else
@@ -379,6 +383,7 @@ jobs:
             website/repo/pkgs/x86_64/repodata/repomd.xml
 
       - name: Commit and push repodata and manifest
+        id: commit
         run: |
           cd website
           git config user.name "github-actions[bot]"
@@ -387,6 +392,20 @@ jobs:
           git diff --staged --quiet && echo "No changes" && exit 0
           git commit -m "repo: update repodata $(date -u '+%Y-%m-%d %H:%M UTC')"
           git push
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+      # New packages are in the repo: build the Anarchy images with them now
+      # rather than on the images' schedule.
+      - name: Start the Anarchy image build
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.ANARCHY_DISPATCH_TOKEN }}
+        run: |
+          if [[ -z $GH_TOKEN ]]; then
+            echo "::notice::ANARCHY_DISPATCH_TOKEN is not set; the Anarchy images pick the packages up on their schedule"
+          else
+            gh workflow run builder.yml -R itzNOELdev/anarchy --ref main
+          fi
 
       # Assets the manifest no longer names, once they are a day old: the
       # metadata that named them was replaced at least a run ago.
@@ -414,6 +433,11 @@ jobs:
           FAILED: ${{ steps.finalize.outputs.failed }}
           REVERTED: ${{ steps.gate.outputs.reverted }}
         run: |
+          {
+            echo "## Not published"
+            [[ -z $FAILED ]] || echo "- failed to build, kept their previous version: $FAILED"
+            [[ -z $REVERTED ]] || echo "- built but do not install, kept their previous version: $REVERTED"
+          } >> "$GITHUB_STEP_SUMMARY"
           [[ -z $FAILED ]] || echo "::error::these packages failed to build and kept their previous version: $FAILED"
           [[ -z $REVERTED ]] || echo "::error::these packages were built but do not install, and kept their previous version: $REVERTED"
           exit 1

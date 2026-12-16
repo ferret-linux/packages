@@ -212,6 +212,24 @@ class Finalize(unittest.TestCase):
         (m, reverted), _, cand = self.gate_case(before={"qtengine"}, after=())
         self.assertEqual((reverted, m["packages"]["qt"]["closure_ok"]), ([], True))
 
+    def test_summary_rows(self):
+        qt_old, qt_new = describe(**QT), describe(rpms=QT["rpms"], links={"qt6-qtbase-devel": "6.12.1"})
+        try_old = describe(rpms=[("try", "1.10.1", "noarch", "")])
+        try_new = describe(rpms=[("try", "1.10.0", "noarch", "")])
+        manifest = {"version": 1, "packages": {"qtengine": entry_for(qt_old, 2), "try": entry_for(try_old, 1)}}
+        p = r.plan(manifest, {"qtengine": qt_new, "try": try_new}, [], set(), set())
+        rows = [line for line in r.summary(p).splitlines() if line.startswith("| ") and "---" not in line][1:]
+        self.assertEqual(len(rows), 2)
+        self.assertIn("qtengine", rows[0])
+        self.assertIn("0.2.4-2 → 0.2.4-3", rows[0])
+        self.assertIn("library moved: qt6-qtbase-devel 6.11.2 → 6.12.1", rows[0])
+        self.assertIn("try", rows[1])
+
+    def test_summary_nothing(self):
+        d = describe(**QT)
+        p = r.plan({"version": 1, "packages": {"qt": entry_for(d, 1)}}, {"qt": d}, [], set(), set())
+        self.assertEqual(r.summary(p), "Nothing to rebuild.")
+
     def test_prune_list(self):
         from datetime import datetime, timezone
         manifest = {"version": 1, "packages": {"qt": {
