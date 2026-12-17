@@ -23,6 +23,14 @@ shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
+if [[ $MODE == "build" ]]; then
+    # /root is a dangling symlink to var/roothome in fedora-bootc: replace it
+    # with a real directory, for the tools that write to $HOME.
+    # shellcheck disable=SC2114
+    rm -rf /root
+    mkdir -p /root/
+fi
+
 URL=https://github.com/ggml-org/whisper.cpp
 WORKDIR=$(mktemp -d /tmp/whisper-cpp.XXXXXX)
 PRIV=/usr/lib64/whisper-cpp

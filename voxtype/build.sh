@@ -22,12 +22,22 @@ shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
 source "${FERRET_LIB:?}"
 
+if [[ $MODE == "build" ]]; then
+    # /root is a dangling symlink to var/roothome in fedora-bootc: replace it
+    # with a real directory, for the tools that write to $HOME.
+    # shellcheck disable=SC2114
+    rm -rf /root
+    mkdir -p /root/
+fi
+
 URL=https://github.com/peteonrails/voxtype
 WORKDIR=$(mktemp -d /tmp/voxtype.XXXXXX)
 
 # which: upstream's tests symlink it into a fake PATH, and fedora-bootc has
-# none (without it two %check tests fail).
-dnf install -y -q --setopt=install_weak_deps=False rpm-build which
+# none (without it two %check tests fail). dbus-daemon: the tray tests run
+# themselves under dbus-run-session, and fedora-bootc has dbus-broker
+# only (without it four tray_protocol tests fail).
+dnf install -y -q --setopt=install_weak_deps=False rpm-build which dbus-daemon
 
 # 1 — Source and upstream's spec
 # =============================================================================
