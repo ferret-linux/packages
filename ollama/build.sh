@@ -275,7 +275,10 @@ done
 # =============================================================================
 info "Installing the built RPMs to test them..."
 dnf install -y -q --setopt=install_weak_deps=False /output/ollama-*.rpm
-LDD=$(ldd /usr/lib/ollama/cuda_v13/libggml-cuda.so)
+# Resolved the way ollama runs its runner: LD_LIBRARY_PATH holds
+# llama-server's own directory (libggml-base) and the GPU one
+# (llamaServerLibraryPaths in llm/llama_server.go). A bare ldd misses both.
+LDD=$(LD_LIBRARY_PATH=/usr/lib/ollama:/usr/lib/ollama/cuda_v13 ldd /usr/lib/ollama/cuda_v13/libggml-cuda.so)
 [[ $LDD != *'not found'* ]] || die "libggml-cuda.so has unresolved libraries: $LDD"
 OLLAMA_MODELS="$WORKDIR/models" ollama serve >"$WORKDIR/serve.log" 2>&1 &
 SERVE=$!

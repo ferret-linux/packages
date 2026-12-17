@@ -25,7 +25,9 @@ source "${FERRET_LIB:?}"
 URL=https://github.com/peteonrails/voxtype
 WORKDIR=$(mktemp -d /tmp/voxtype.XXXXXX)
 
-dnf install -y -q --setopt=install_weak_deps=False rpm-build
+# which: upstream's tests symlink it into a fake PATH, and fedora-bootc has
+# none (without it two %check tests fail).
+dnf install -y -q --setopt=install_weak_deps=False rpm-build which
 
 # 1 — Source and upstream's spec
 # =============================================================================
@@ -71,6 +73,9 @@ edit() {
 edit release "s/^Release:.*/Release:        ${RELEASE}%{?dist}/"
 edit "voxtype link" 's|^(ln -s \.\./lib/voxtype/voxtype-osd %\{buildroot\}%\{_bindir\}/voxtype-osd)$|\1\nln -s ../lib/voxtype/voxtype-vulkan %{buildroot}%{_bindir}/voxtype|'
 edit "voxtype file" 's|^%ghost %\{_bindir\}/voxtype$|%{_bindir}/voxtype|'
+# The Codex jail test runs bwrap, which needs unprivileged user namespaces:
+# build containers have none. Every other test runs.
+edit "skip jail test" 's|^(%\{vt_haswell_env\} cargo test --release --locked)$|\1 -- --skip meeting::assistant::tests::codex_runs_in_a_jail_that_hides_home|'
 ok "Spec adapted"
 
 # 4 — Build
