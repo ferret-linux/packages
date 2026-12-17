@@ -53,32 +53,13 @@ BINARY="$CARGO_TARGET_DIR/release/herdr"
 # =============================================================================
 RPMBUILD="$WORKDIR/rpmbuild"
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-cat > "$RPMBUILD/SPECS/herdr.spec" <<SPEC
-%global debug_package %{nil}
-
-Name:           herdr
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        Terminal workspace manager for coding agents
-License:        Apache-2.0
-URL:            ${URL}
-
-%description
-herdr runs coding agents side by side in terminal workspaces, and shows which
-of them are working, waiting or done.
-
-%install
-install -Dm755 "${BINARY}" %{buildroot}/usr/bin/herdr
-install -Dm644 "$SRC/LICENSE" %{buildroot}/usr/share/licenses/herdr/LICENSE
-
-%files
-/usr/bin/herdr
-%license /usr/share/licenses/herdr/LICENSE
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/herdr.spec" "$RPMBUILD/SPECS/herdr.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    upstream_url="${URL}" \
+    binary="${BINARY}" \
+    src_dir="${SRC}" \
+    changelog_date="${CHANGELOG_DATE}"
 
 rpmbuild --define "_topdir $RPMBUILD" -bb "$RPMBUILD/SPECS/herdr.spec" 2>&1
 RPM_FILE=$(find "$RPMBUILD/RPMS" -name "herdr-*.rpm" | head -1)

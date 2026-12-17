@@ -106,33 +106,13 @@ FILES_LIST=$(find "$STAGING" -not -type d | sed "s|^$STAGING||")
 info "Writing spec..."
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
-cat > "$RPMBUILD/SPECS/pika-backup.spec" <<SPEC
-Name:           pika-backup
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        Simple backups based on borg
-License:        GPL-3.0-only
-BuildArch:      x86_64
-URL:            https://apps.gnome.org/PikaBackup/
-
-Requires:       borgbackup
-Requires:       gtk4
-Requires:       libadwaita
-
-%description
-Pika Backup is designed to save your personal data and does not support
-complete system recovery. It is powered by the well-tested BorgBackup software.
-
-%install
-cp -a "${STAGING}/." "%{buildroot}/"
-
-%files
-${FILES_LIST}
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build from tag ${TAG}
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/pika-backup.spec" "$RPMBUILD/SPECS/pika-backup.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    stage_dir="${STAGING}" \
+    files_list="${FILES_LIST}" \
+    changelog_date="${CHANGELOG_DATE}" \
+    upstream_tag="${TAG}"
 
 # 6 — Build RPM
 # =============================================================================

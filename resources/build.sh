@@ -93,34 +93,13 @@ FILES_LIST=$(find "$STAGING" -not -type d | sed "s|^$STAGING||")
 info "Writing spec..."
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
-cat > "$RPMBUILD/SPECS/resources.spec" <<SPEC
-Name:           resources
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        Monitor your system resources and processes
-License:        GPL-3.0-only
-BuildArch:      x86_64
-URL:            https://apps.gnome.org/Resources/
-
-Requires:       gtk4
-Requires:       libadwaita
-Requires:       dmidecode
-
-%description
-Resources is a simple yet powerful monitor for your system resources and
-processes. It displays CPU, memory, GPU, NPU, network, disk, and battery
-usage with graphs, and can list and terminate running applications.
-
-%install
-cp -a "${STAGING}/." "%{buildroot}/"
-
-%files
-${FILES_LIST}
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build from tag ${TAG}
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/resources.spec" "$RPMBUILD/SPECS/resources.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    stage_dir="${STAGING}" \
+    files_list="${FILES_LIST}" \
+    changelog_date="${CHANGELOG_DATE}" \
+    upstream_tag="${TAG}"
 
 # 6 — Build RPM
 # =============================================================================

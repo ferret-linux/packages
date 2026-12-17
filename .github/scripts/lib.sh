@@ -34,6 +34,7 @@
 #    npm_latest PACKAGE                      npm's latest version
 #    mink_release [INFO]                     the Release: field (build mode)
 #    spec_files STAGE                        a %files list for a staged tree
+#    spec_from TEMPLATE OUT NAME=VALUE...    a recipe's .spec, with its values
 #    describe_done                           end of the describe half
 #
 #  FERRET_HELPERS is part of every fingerprint: raise it when a helper changes
@@ -288,6 +289,35 @@ mink_release() {
   else
     printf '%s.mink\n' "$RELEASE_N"
   fi
+}
+
+# spec_from TEMPLATE OUT NAME=VALUE...
+# Writes the spec OUT: a %global NAME line for each value, then TEMPLATE, a
+# .spec kept beside the recipe that uses %{NAME}. So the packaging is a file
+# of its own, and only the values (versions, paths) come from the recipe.
+# A NAME ending in _list or _text is written to OUT.NAME instead, and
+# %{NAME} is that file's path: `%files -f %{files_list}`, or
+# `%(cat %{description_text})` for text of several lines. Other values must
+# be one line. An empty value is %{nil}; a % in a value is kept literal.
+spec_from() {
+  local template=$1 out=$2 pair name value nil='%{nil}'
+  shift 2
+  [[ -f $template ]] || die "no spec template: $template"
+  {
+    for pair in "$@"; do
+      name=${pair%%=*}
+      value=${pair#*=}
+      [[ $pair == *=* && $name =~ ^[a-z_][a-z0-9_]*$ ]] || die "spec_from: bad NAME=VALUE: $pair"
+      if [[ $name == *_list || $name == *_text ]]; then
+        printf '%s\n' "$value" >"$out.$name"
+        value=$out.$name
+      fi
+      [[ $value != *$'\n'* ]] || die "spec_from: $name has several lines: name it *_list or *_text"
+      value=${value//%/%%}
+      printf '%%global %s %s\n' "$name" "${value:-$nil}"
+    done
+    cat "$template"
+  } >"$out" || die "cannot write $out"
 }
 
 # spec_files STAGE

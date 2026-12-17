@@ -76,30 +76,15 @@ build_rpm() {
     [[ -n "$files" ]] || die "[$name] nothing was installed"
 
     mkdir -p "$rpmbuild"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-    cat > "$rpmbuild/SPECS/$name.spec" <<SPEC
-%global debug_package %{nil}
-
-Name:           ${name}
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        ${summary}
-License:        BSD-2-Clause
-URL:            ${URL}
-
-%description
-qtengine is a Qt platform theme and style configured from one JSON file,
-taking its colours from KDE colour schemes.
-
-%install
-cp -a "$stage/." %{buildroot}/
-
-%files
-${files}
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build
-SPEC
+    spec_from "$(dirname "${BASH_SOURCE[0]}")/qtengine.spec" "$rpmbuild/SPECS/$name.spec" \
+        pkg_name="${name}" \
+        pkg_version="${VERSION}" \
+        pkg_release="${RELEASE}" \
+        pkg_summary="${summary}" \
+        upstream_url="${URL}" \
+        stage_dir="${stage}" \
+        files_list="${files}" \
+        changelog_date="${CHANGELOG_DATE}"
 
     rpmbuild --define "_topdir $rpmbuild" -bb "$rpmbuild/SPECS/$name.spec" 2>&1
     local rpm_file

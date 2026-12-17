@@ -289,30 +289,18 @@ build_extension() {
     info "Writing spec..."
     mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
-    cat > "$RPMBUILD/SPECS/gnome-shell-extension-${RPM_NAME}.spec" <<SPEC
-Name:           gnome-shell-extension-${RPM_NAME}
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        ${NAME}
-License:        ${LICENSE}
-BuildArch:      noarch
-URL:            ${HOMEPAGE_LINK}
-
-Requires:       gnome-shell
-
-%description
-${DESCRIPTION}
-
-%install
-cp -a "${STAGING}/." "%{buildroot}/"
-
-%files
-${FILES_LIST}
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build from extensions.gnome.org (pk=${PK}, version=${VERSION})
-SPEC
+    spec_from "$(dirname "${BASH_SOURCE[0]}")/gnome-shell-extensions.spec" "$RPMBUILD/SPECS/gnome-shell-extension-${RPM_NAME}.spec" \
+        rpm_name="${RPM_NAME}" \
+        pkg_version="${VERSION}" \
+        pkg_release="${RELEASE}" \
+        pkg_name="${NAME}" \
+        pkg_license="${LICENSE}" \
+        homepage_link="${HOMEPAGE_LINK}" \
+        description_text="${DESCRIPTION}" \
+        stage_dir="${STAGING}" \
+        files_list="${FILES_LIST}" \
+        changelog_date="${CHANGELOG_DATE}" \
+        pk="${PK}"
 
     # 5 — Build RPM
     # -------------------------------------------------------------------

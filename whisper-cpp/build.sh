@@ -163,58 +163,15 @@ ls "$STAGE/usr/bin"
 # =============================================================================
 RPMBUILD="$WORKDIR/rpmbuild"
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-cat >"$RPMBUILD/SPECS/whisper-cpp.spec" <<SPEC
-%global debug_package %{nil}
-# The private libraries are not for other packages to link against.
-%global __provides_exclude_from ^${PRIV}/.*$
-%global __requires_exclude ^lib(whisper|parakeet|ggml.*)\\\\.so.*$
-
-Name:           whisper-cpp
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        Speech recognition with OpenAI's Whisper and NVIDIA's Parakeet
-License:        MIT
-URL:            ${URL}
-
-%description
-whisper.cpp transcribes speech locally: whisper-cli for files (with subtitle
-output), whisper-server (an HTTP transcription API), whisper-stream for live
-captions from the microphone, whisper-command, parakeet-cli, and tools to
-benchmark and quantize models. whisper-download-model fetches models. ggml's
-CPU backend is built for every x86 level and picks the best at runtime; the
-Vulkan backend runs on AMD, Intel and NVIDIA GPUs. Install whisper-cpp-nvidia
-for CUDA.
-
-%package nvidia
-Summary:        CUDA backend for whisper.cpp
-Requires:       %{name}%{?_isa} = %{version}-%{release}
-
-%description nvidia
-ggml's CUDA backend for whisper.cpp: pre-compiled for RTX 30, 40 and 50, and
-JIT-compiled on first load for H100, B200 and newer GPUs. Older GPUs (RTX 20,
-GTX 16) use the Vulkan backend.
-
-%install
-cp -a "$STAGE"/. %{buildroot}/
-install -Dm644 "$SRC/LICENSE" %{buildroot}/usr/share/licenses/%{name}/LICENSE
-
-%files
-%license /usr/share/licenses/%{name}/LICENSE
-/usr/bin/*
-/usr/share/whisper-cpp
-%dir ${PRIV}
-${PRIV}/lib*.so.*
-%dir ${PRIV}/ggml
-${PRIV}/ggml/libggml-cpu-*.so
-${PRIV}/ggml/libggml-vulkan.so
-
-%files nvidia
-${PRIV}/ggml/libggml-cuda.so
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build from ${TAG}
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/whisper-cpp.spec" "$RPMBUILD/SPECS/whisper-cpp.spec" \
+    priv="${PRIV}" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    upstream_url="${URL}" \
+    stage_dir="${STAGE}" \
+    src_dir="${SRC}" \
+    changelog_date="${CHANGELOG_DATE}" \
+    upstream_tag="${TAG}"
 
 rpmbuild --define "_topdir $RPMBUILD" -bb "$RPMBUILD/SPECS/whisper-cpp.spec" 2>&1 | grep -v '^Wrote:' || true
 for pkg in whisper-cpp whisper-cpp-nvidia; do

@@ -93,37 +93,13 @@ FILES_LIST=$(find "$STAGING" -not -type d | sed "s|^$STAGING||")
 info "Writing spec..."
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
-cat > "$RPMBUILD/SPECS/pods.spec" <<SPEC
-Name:           pods
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        A frontend for Podman and Docker
-License:        GPL-3.0-or-later
-BuildArch:      x86_64
-URL:            https://github.com/marhkb/pods
-
-Requires:       gtk4
-Requires:       libadwaita
-Requires:       gtksourceview5
-Requires:       vte291-gtk4
-Requires:       podman
-
-%description
-Pods is a frontend for Podman and Docker. It uses libadwaita for its user
-interface and strives to meet the design principles of GNOME. It allows you
-to manage images, containers and pods, view logs, monitor processes, and
-control the full container lifecycle.
-
-%install
-cp -a "${STAGING}/." "%{buildroot}/"
-
-%files
-${FILES_LIST}
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build from tag ${TAG}
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/pods.spec" "$RPMBUILD/SPECS/pods.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    stage_dir="${STAGING}" \
+    files_list="${FILES_LIST}" \
+    changelog_date="${CHANGELOG_DATE}" \
+    upstream_tag="${TAG}"
 
 # 6 — Build RPM
 # =============================================================================

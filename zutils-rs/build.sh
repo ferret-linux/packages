@@ -106,28 +106,15 @@ build_package() {
     info "[$NAME] Building RPM..."
     mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
-    cat > "$RPMBUILD/SPECS/${NAME}.spec" <<SPEC
-Name:           ${NAME}
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        ${SUMMARY}
-License:        MPL-2.0
-BuildArch:      ${BUILD_ARCH}
-URL:            https://github.com/zodium-project/${NAME}-rs
-
-%description
-${DESCRIPTION}
-
-%install
-install -Dm755 "${BINARY}" %{buildroot}/usr/bin/${NAME}
-
-%files
-/usr/bin/${NAME}
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build
-SPEC
+    spec_from "$(dirname "${BASH_SOURCE[0]}")/zutils-rs.spec" "$RPMBUILD/SPECS/${NAME}.spec" \
+        pkg_name="${NAME}" \
+        pkg_version="${VERSION}" \
+        pkg_release="${RELEASE}" \
+        pkg_summary="${SUMMARY}" \
+        build_arch="${BUILD_ARCH}" \
+        description_text="${DESCRIPTION}" \
+        binary="${BINARY}" \
+        changelog_date="${CHANGELOG_DATE}"
 
     rpmbuild \
         --define "_topdir $RPMBUILD" \
@@ -195,36 +182,11 @@ ok "[otter] Binary built: $BIN_INFO"
 info "[otter] Building RPM..."
 mkdir -p "$OTTER_RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
-cat > "$OTTER_RPMBUILD/SPECS/otter.spec" <<SPEC
-Name:           otter
-Version:        ${OTTER_TAG}
-Release:        ${RELEASE}%{?dist}
-Summary:        Spin up host-integrated container environments
-License:        GPL-3.0-only
-BuildArch:      x86_64
-URL:            https://github.com/ferret-linux/otter
-
-%description
-Otter is a container environment manager for host-integrated containers that
-come pre-configured, opinionated, and ready to go. Works with Docker, Podman,
-and nerdctl.
-
-%install
-install -Dm755 "${OTTER_WORKDIR}/src/otter/bin/otter" %{buildroot}/usr/bin/otter
-install -Dm644 "${OTTER_WORKDIR}/src/otter/completions/otter.bash" %{buildroot}/usr/share/bash-completion/completions/otter
-install -Dm644 "${OTTER_WORKDIR}/src/otter/completions/otter.zsh"  %{buildroot}/usr/share/zsh/site-functions/_otter
-install -Dm644 "${OTTER_WORKDIR}/src/otter/completions/otter.fish" %{buildroot}/usr/share/fish/vendor_completions.d/otter.fish
-
-%files
-/usr/bin/otter
-/usr/share/bash-completion/completions/otter
-/usr/share/zsh/site-functions/_otter
-/usr/share/fish/vendor_completions.d/otter.fish
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${OTTER_TAG}-${RELEASE}
-- Automated build from tag ${OTTER_TAG}
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/otter.spec" "$OTTER_RPMBUILD/SPECS/otter.spec" \
+    otter_tag="${OTTER_TAG}" \
+    pkg_release="${RELEASE}" \
+    otter_workdir="${OTTER_WORKDIR}" \
+    changelog_date="${CHANGELOG_DATE}"
 
 rpmbuild \
     --define "_topdir $OTTER_RPMBUILD" \

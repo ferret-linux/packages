@@ -63,35 +63,11 @@ done
 # =============================================================================
 RPMBUILD="$WORKDIR/rpmbuild"
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-cat > "$RPMBUILD/SPECS/playwright-cli.spec" <<SPEC
-%global debug_package %{nil}
-%global __brp_mangle_shebangs %{nil}
-
-Name:           playwright-cli
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        Browser automation from the command line, for coding agents
-License:        Apache-2.0
-URL:            https://github.com/microsoft/playwright-cli
-BuildArch:      noarch
-Requires:       nodejs
-
-%description
-playwright-cli drives a browser from the command line with Playwright, so a
-coding agent can open pages, click, type and take snapshots.
-
-%install
-cp -a "$STAGE/." %{buildroot}/
-
-%files
-/usr/bin/playwright-cli
-/usr/lib/node_modules/@playwright
-/usr/share/licenses/playwright-cli
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/playwright-cli.spec" "$RPMBUILD/SPECS/playwright-cli.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    stage_dir="${STAGE}" \
+    changelog_date="${CHANGELOG_DATE}"
 
 rpmbuild --define "_topdir $RPMBUILD" -bb "$RPMBUILD/SPECS/playwright-cli.spec" 2>&1
 RPM_FILE=$(find "$RPMBUILD/RPMS" -name "playwright-cli-*.rpm" | head -1)

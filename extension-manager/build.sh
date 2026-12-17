@@ -86,35 +86,13 @@ FILES_LIST=$(find "$STAGING" -not -type d | sed "s|^$STAGING||")
 info "Writing spec..."
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
-cat > "$RPMBUILD/SPECS/extension-manager.spec" <<SPEC
-Name:           extension-manager
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        A native tool for browsing and installing GNOME Shell Extensions
-License:        GPL-3.0-only
-BuildArch:      x86_64
-URL:            https://github.com/mjakeman/extension-manager
-
-Requires:       gtk4
-Requires:       libadwaita
-Requires:       json-glib
-Requires:       libsoup3
-Requires:       libxml2
-
-%description
-A native tool for browsing, installing, and managing GNOME Shell Extensions.
-Written with GTK 4 and libadwaita.
-
-%install
-cp -a "${STAGING}/." "%{buildroot}/"
-
-%files
-${FILES_LIST}
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build from tag ${TAG}
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/extension-manager.spec" "$RPMBUILD/SPECS/extension-manager.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    stage_dir="${STAGING}" \
+    files_list="${FILES_LIST}" \
+    changelog_date="${CHANGELOG_DATE}" \
+    upstream_tag="${TAG}"
 
 # 6 — Build RPM
 # =============================================================================

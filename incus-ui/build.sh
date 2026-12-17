@@ -117,41 +117,14 @@ FILES_LIST=$(find "$STAGING" -not -type d | sed "s|^$STAGING||")
 info "Writing spec..."
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
-cat > "$RPMBUILD/SPECS/incus-ui.spec" <<SPEC
-Name:           incus-ui
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        Incus web management UI
-# Based on the Canonical LXD UI (AGPL-3.0), rebranded for Incus
-License:        AGPL-3.0-only
-BuildArch:      noarch
-URL:            https://github.com/${GITHUB_REPO}
-
-Requires:       incus
-
-%description
-Web-based graphical user interface for managing Incus containers
-and virtual machines. Based on the Canonical LXD UI, rebranded for
-Incus. Works with Fedora's stock incus package.
-
-After installing, restart the incus service to activate the UI:
-  systemctl restart incus.service
-
-The UI is then accessible through the Incus HTTPS API endpoint.
-
-%install
-cp -a "${STAGING}/." "%{buildroot}/"
-
-%files
-${FILES_LIST}
-
-%post
-%systemd_post incus.service
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build from tag ${TAG}
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/incus-ui.spec" "$RPMBUILD/SPECS/incus-ui.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    github_repo="${GITHUB_REPO}" \
+    stage_dir="${STAGING}" \
+    files_list="${FILES_LIST}" \
+    changelog_date="${CHANGELOG_DATE}" \
+    upstream_tag="${TAG}"
 
 # 8 — Build RPM
 # =============================================================================

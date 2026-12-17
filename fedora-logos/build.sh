@@ -50,38 +50,10 @@ RELEASE=$(mink_release)
 RPMBUILD="$WORKDIR/rpmbuild"
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
-cat > "$RPMBUILD/SPECS/fedora-logos.spec" <<SPEC
-Name:           fedora-logos
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        Empty replacement for fedora-logos
-License:        MPL-2
-BuildArch:      noarch
-
-# Mirror every Provides from the real package so all dependents are satisfied
-Provides:       fedora-logos = %{version}-%{release}
-Provides:       gnome-logos = %{version}-%{release}
-Provides:       redhat-logos = %{version}-%{release}
-Provides:       system-logos = %{version}-%{release}
-Provides:       config(fedora-logos) = %{version}-%{release}
-
-# Replace the real package
-Obsoletes:      fedora-logos < %{version}
-
-%description
-Empty drop-in replacement for fedora-logos.
-Satisfies all dependencies without installing any Fedora branding files.
-
-%install
-# intentionally empty
-
-%files
-# intentionally empty
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Empty replacement for fedora-logos (no branding)
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/fedora-logos.spec" "$RPMBUILD/SPECS/fedora-logos.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    changelog_date="${CHANGELOG_DATE}"
 
 # 4 — Build
 # =============================================================================

@@ -53,32 +53,10 @@ RELEASE=$(mink_release)
 RPMBUILD="$WORKDIR/rpmbuild"
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
-cat > "$RPMBUILD/SPECS/plasma-lookandfeel-fedora.spec" <<SPEC
-Name:           plasma-lookandfeel-fedora
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        Empty replacement for plasma-lookandfeel-fedora
-License:        MPL-2
-BuildArch:      noarch
-
-Provides:       plasma-lookandfeel-fedora = %{version}-%{release}
-
-Obsoletes:      plasma-lookandfeel-fedora < %{version}
-
-%description
-Empty drop-in replacement for plasma-lookandfeel-fedora.
-Satisfies all dependencies without installing any Fedora Plasma theming.
-
-%install
-# intentionally empty
-
-%files
-# intentionally empty
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Empty replacement for plasma-lookandfeel-fedora (no Fedora theming)
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/plasma-lookandfeel-fedora.spec" "$RPMBUILD/SPECS/plasma-lookandfeel-fedora.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    changelog_date="${CHANGELOG_DATE}"
 
 # 4 — Build
 # =============================================================================

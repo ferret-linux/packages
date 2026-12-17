@@ -48,44 +48,13 @@ sed -e 's|@BINDIR@/||' -e "s|@VERSION@|${VERSION}|" "$SRC/disktree.desktop.in" >
 # =============================================================================
 RPMBUILD="$WORKDIR/rpmbuild"
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-cat > "$RPMBUILD/SPECS/disktree.spec" <<SPEC
-%global debug_package %{nil}
-%global __strip /bin/true
-
-Name:           disktree
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        Find what is using a disk, mark what should go, remove it
-License:        MIT
-URL:            ${URL}
-# Loaded at runtime rather than linked.
-Requires:       libwayland-client
-Requires:       libglvnd-egl
-Requires:       vulkan-loader
-Requires:       hicolor-icon-theme
-
-%description
-disktree scans a volume and draws it as a treemap, so the largest files and
-folders are easy to find, mark and remove.
-
-%install
-install -Dm755 "$SRC/disktree" %{buildroot}/usr/bin/disktree
-install -Dm644 "$WORKDIR/disktree.desktop" %{buildroot}/usr/share/applications/disktree.desktop
-install -Dm644 "$SRC/disktree.svg" %{buildroot}/usr/share/icons/hicolor/scalable/apps/disktree.svg
-install -Dm644 "$SRC/LICENSE" %{buildroot}/usr/share/licenses/disktree/LICENSE
-install -Dm644 "$SRC/README.md" %{buildroot}/usr/share/doc/disktree/README.md
-
-%files
-/usr/bin/disktree
-/usr/share/applications/disktree.desktop
-/usr/share/icons/hicolor/scalable/apps/disktree.svg
-%license /usr/share/licenses/disktree/LICENSE
-%doc /usr/share/doc/disktree/README.md
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/disktree.spec" "$RPMBUILD/SPECS/disktree.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    upstream_url="${URL}" \
+    src_dir="${SRC}" \
+    work_dir="${WORKDIR}" \
+    changelog_date="${CHANGELOG_DATE}"
 
 rpmbuild --define "_topdir $RPMBUILD" -bb "$RPMBUILD/SPECS/disktree.spec" 2>&1
 RPM_FILE=$(find "$RPMBUILD/RPMS" -name "disktree-*.rpm" | head -1)

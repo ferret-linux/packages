@@ -47,37 +47,12 @@ done
 # =============================================================================
 RPMBUILD="$WORKDIR/rpmbuild"
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-cat > "$RPMBUILD/SPECS/try.spec" <<SPEC
-Name:           try
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        Fresh, dated directories for quick experiments
-License:        MIT
-URL:            ${URL}
-BuildArch:      noarch
-Requires:       ruby
-
-%description
-try makes a dated directory for each experiment and finds old ones again
-with fuzzy search, so throwaway code has somewhere to live.
-
-%install
-install -Dm755 "$SRC/try.rb" %{buildroot}/usr/lib/try/try.rb
-install -Dm644 "$SRC/lib/tui.rb" %{buildroot}/usr/lib/try/lib/tui.rb
-install -Dm644 "$SRC/lib/fuzzy.rb" %{buildroot}/usr/lib/try/lib/fuzzy.rb
-install -d %{buildroot}/usr/bin
-ln -s /usr/lib/try/try.rb %{buildroot}/usr/bin/try
-install -Dm644 "$SRC/LICENSE" %{buildroot}/usr/share/licenses/try/LICENSE
-
-%files
-/usr/bin/try
-/usr/lib/try
-%license /usr/share/licenses/try/LICENSE
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/try.spec" "$RPMBUILD/SPECS/try.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    upstream_url="${URL}" \
+    src_dir="${SRC}" \
+    changelog_date="${CHANGELOG_DATE}"
 
 rpmbuild --define "_topdir $RPMBUILD" -bb "$RPMBUILD/SPECS/try.spec" 2>&1
 RPM_FILE=$(find "$RPMBUILD/RPMS" -name "try-*.rpm" | head -1)

@@ -61,32 +61,13 @@ BINARY="$CARGO_TARGET_DIR/release/usage"
 # =============================================================================
 RPMBUILD="$WORKDIR/rpmbuild"
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-cat > "$RPMBUILD/SPECS/usage.spec" <<SPEC
-%global debug_package %{nil}
-
-Name:           usage
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        Specification for command-line interfaces, and its CLI
-License:        MIT
-URL:            ${URL}
-
-%description
-usage reads a spec describing a command's arguments and flags, and turns it
-into shell completions, documentation and argument parsing.
-
-%install
-install -Dm755 "${BINARY}" %{buildroot}/usr/bin/usage
-install -Dm644 "$SRC/LICENSE" %{buildroot}/usr/share/licenses/usage/LICENSE
-
-%files
-/usr/bin/usage
-%license /usr/share/licenses/usage/LICENSE
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/usage.spec" "$RPMBUILD/SPECS/usage.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    upstream_url="${URL}" \
+    binary="${BINARY}" \
+    src_dir="${SRC}" \
+    changelog_date="${CHANGELOG_DATE}"
 
 rpmbuild --define "_topdir $RPMBUILD" -bb "$RPMBUILD/SPECS/usage.spec" 2>&1
 RPM_FILE=$(find "$RPMBUILD/RPMS" -name "usage-*.rpm" | head -1)

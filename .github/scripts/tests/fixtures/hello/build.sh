@@ -16,22 +16,9 @@ RPMBUILD=$(mktemp -d)
 mkdir -p "$RPMBUILD/SPECS"
 RELEASE=$(mink_release fixture)
 FILES=$(spec_files "$STAGE")
-cat > "$RPMBUILD/SPECS/hello.spec" <<SPEC
-Name:           hello
-Version:        1.0
-Release:        ${RELEASE}%{?dist}
-Summary:        Says hello
-License:        MIT
-BuildArch:      noarch
-
-%description
-Says hello.
-
-%install
-cp -a "$STAGE/." %{buildroot}/
-
-%files
-${FILES}
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/hello.spec" "$RPMBUILD/SPECS/hello.spec" \
+    pkg_release="${RELEASE}" \
+    stage_dir="${STAGE}" \
+    files_list="${FILES}"
 rpmbuild --define "_topdir $RPMBUILD" -bb "$RPMBUILD/SPECS/hello.spec" >/dev/null
 cp "$RPMBUILD"/RPMS/noarch/hello-*.rpm /output/

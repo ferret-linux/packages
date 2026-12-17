@@ -64,31 +64,10 @@ info "Building RPM..."
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 cp "$BINARY" "$RPMBUILD/SOURCES/lazydocker"
 
-cat > "$RPMBUILD/SPECS/lazydocker.spec" <<SPEC
-Name:           lazydocker
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        Simple terminal UI for Docker and docker-compose
-License:        MIT
-URL:            https://github.com/${UPSTREAM}
-Source0:        lazydocker
-BuildArch:      x86_64
-
-%description
-lazydocker is a simple terminal UI for both docker and docker-compose,
-written in Go with the gocui library.
-
-%install
-mkdir -p %{buildroot}%{_bindir}
-install -m 0755 %{SOURCE0} %{buildroot}%{_bindir}/lazydocker
-
-%files
-%{_bindir}/lazydocker
-
-%changelog
-* %(date "+%a %b %d %Y") Ferret Linux <ferret-linux> - %{version}-1
-- Package upstream ${VERSION} Linux x86_64 release binary
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/lazydocker.spec" "$RPMBUILD/SPECS/lazydocker.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    upstream="${UPSTREAM}"
 
 rpmbuild \
     --define "_topdir $RPMBUILD" \

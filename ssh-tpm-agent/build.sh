@@ -68,30 +68,13 @@ FILES=$(cd "$STAGE" && find . \( -type f -o -type l \) | sed 's|^\.||; s|^\(/usr
 # =============================================================================
 RPMBUILD="$WORKDIR/rpmbuild"
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-cat > "$RPMBUILD/SPECS/ssh-tpm-agent.spec" <<SPEC
-%global debug_package %{nil}
-
-Name:           ssh-tpm-agent
-Version:        ${VERSION}
-Release:        ${RELEASE}%{?dist}
-Summary:        SSH agent with keys sealed in the TPM
-License:        MIT
-URL:            ${URL}
-
-%description
-ssh-tpm-agent is an SSH agent whose keys are created inside the TPM and never
-leave it, with tools to make, add and use them, and to keep host keys there.
-
-%install
-cp -a "$STAGE/." %{buildroot}/
-
-%files
-${FILES}
-
-%changelog
-* ${CHANGELOG_DATE} packages <actions@github.com> - ${VERSION}-${RELEASE}
-- Automated build
-SPEC
+spec_from "$(dirname "${BASH_SOURCE[0]}")/ssh-tpm-agent.spec" "$RPMBUILD/SPECS/ssh-tpm-agent.spec" \
+    pkg_version="${VERSION}" \
+    pkg_release="${RELEASE}" \
+    upstream_url="${URL}" \
+    stage_dir="${STAGE}" \
+    files_list="${FILES}" \
+    changelog_date="${CHANGELOG_DATE}"
 
 rpmbuild --define "_topdir $RPMBUILD" -bb "$RPMBUILD/SPECS/ssh-tpm-agent.spec" 2>&1
 RPM_FILE=$(find "$RPMBUILD/RPMS" -name "ssh-tpm-agent-*.rpm" | head -1)
