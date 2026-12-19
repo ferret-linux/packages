@@ -24,7 +24,7 @@ dnf install -y dnf5-plugins --setopt=install_weak_deps=False -q
 info "Enabling COPRs..."
 dnf copr enable -y lilay/topgrade
 dnf copr enable -y ublue-os/packages
-dnf copr enable -y trixieua/morewaita-icon-theme
+dnf copr enable -y rivenirvana/morewaita-icon-theme
 # Ghostty 1.4.x: the COPR spec builds with Zig 0.17 and ships terminfo,
 # shell integrations, completions and desktop extensions in one RPM.
 dnf copr enable -y scottames/ghostty
