@@ -54,7 +54,7 @@ ok "Terra repo added"
 
 republish_dnf \
     scx-scheds scx-tools brave-origin brave-keyring code starship heroic-games-launcher protonplus hack-nerd-fonts nerdfontssymbolsonly-nerd-fonts \
-    noctalia-greeter \
+    noctalia-greeter cardwire \
     yazi zen-browser
 describe_done
 
