@@ -451,6 +451,16 @@ def cmd_plan(args):
         sys.exit("no descriptions to plan from")
     p = plan(_load_manifest(args.manifest), describes, _lines(args.published),
              set(_lines(args.force)), set(_lines(args.broken)))
+    # One RPM, one owner: two packages publishing the same file collide in
+    # all-rpms (merge-multiple keeps one copy) and split into two signed
+    # assets, one of which is never uploaded. Fail here, where it is obvious.
+    owners = {}
+    for key, v in sorted(p["packages"].items()):
+        for name in v["expected"]:
+            if name in owners:
+                sys.exit(f"{name}: published by both {owners[name]} and {key}; "
+                         "an RPM must be published by one package only")
+            owners[name] = key
     Path(args.out).write_text(json.dumps(p, indent=1, sort_keys=True) + "\n")
     Path(args.matrix).write_text(json.dumps(matrix(p)) + "\n")
     for key, v in sorted(p["packages"].items()):
@@ -475,7 +485,13 @@ def cmd_finalize(args):
     for extra in sorted(rpms.keys() - expected):
         print(f"warning: {extra} was built but not planned; leaving it out", file=sys.stderr)
     manifest, failed = finalize(p, rpms)
-    for e in manifest["packages"].values():
+    # Only rename the files of packages built (successfully) in this run: a
+    # kept package's file is not on disk, and renaming by expected name alone
+    # lets a kept entry steal a rebuilt file that another package produced
+    # under the same name (noctalia-greeter: gui-cli kept, wm-noctalia built).
+    built = {key for key, v in p["packages"].items() if v["action"] == "build"} - set(failed)
+    for key in sorted(built):
+        e = manifest["packages"].get(key, {})
         for name, asset in e.get("assets", {}).items():
             if (rpms_dir / name).exists() and name != asset:
                 (rpms_dir / name).rename(rpms_dir / asset)
