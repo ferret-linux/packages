@@ -82,7 +82,7 @@ RPM_NAME=$(rpm -qp --qf '%{NAME}' "$UPSTREAM_RPM")
 RPM_VERSION=$(rpm -qp --qf '%{VERSION}' "$UPSTREAM_RPM")
 RPM_ARCH=$(rpm -qp --qf '%{ARCH}' "$UPSTREAM_RPM")
 
-[[ $RPM_NAME == localsend ]] ||
+[[ $RPM_NAME == localsend_app ]] ||
     die "Unexpected upstream package name: $RPM_NAME"
 
 [[ $RPM_VERSION == "$VERSION" ]] ||
