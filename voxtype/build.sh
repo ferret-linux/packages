@@ -37,7 +37,7 @@ WORKDIR=$(mktemp -d /tmp/voxtype.XXXXXX)
 # none (without it two %check tests fail). dbus-daemon: the tray tests run
 # themselves under dbus-run-session, and fedora-bootc has dbus-broker
 # only (without it four tray_protocol tests fail).
-dnf install -y -q --setopt=install_weak_deps=False rpm-build which dbus-daemon
+dnf install -y -q --setopt=install_weak_deps=False rpm-build which dbus-daemon binutils
 
 # 1 — Source and upstream's spec
 # =============================================================================
@@ -93,6 +93,26 @@ edit "preview tests" 's|^(%\{vt_haswell_env\} cargo test --release .*)$|rm -f ta
 # One test at a time: several write a script and run it at once, which fails
 # with "Text file busy" when another test starts a process in between.
 edit "serial tests" 's|^(%\{vt_haswell_env\} cargo test --release .* --) |\1 --test-threads=1 |'
+# The binaries must run on every AVX2 CPU, so AVX-512 (zmm registers) may only
+# be in the speech engine's avx512 module, which is used after asking the CPU,
+# and in the standard library's helpers when only that module calls them.
+# Function names tell; rpmbuild strips them from what is packaged.
+cat >"$WORKDIR/check-isa" <<'CHECK'
+#!/bin/bash
+set -euo pipefail
+for bin in "$@"; do
+    stray=$(objdump -d --no-show-raw-insn "$bin" |
+        awk '/^[0-9a-f]+ <.*>:$/ { fn = $2; next }
+            fn !~ /10voxasr_x866avx512|9core_arch3x86[0-9]*avx512/ &&
+                /%zmm|<.*9core_arch3x86[0-9]*avx512/ { print fn }' | sort | uniq -c)
+    [[ -z $stray ]] || {
+        printf '%s uses AVX-512 outside its checked module:\n%s\n' "$bin" "$stray" >&2
+        exit 1
+    }
+done
+CHECK
+edit "keep function names" 's|^(export CARGO_HOME=.*)$|\1 CARGO_PROFILE_RELEASE_STRIP=none|'
+edit "ISA check" "s|^%install$|bash $WORKDIR/check-isa variants/*\n\n%install|"
 ok "Spec adapted"
 
 # 4 — Build
@@ -108,14 +128,8 @@ done
 
 # 5 — Check and smoke test
 # =============================================================================
-info "Checking the binaries' ISA floor and installing them..."
-dnf install -y -q --setopt=install_weak_deps=False binutils /output/voxtype-*.rpm
-for bin in /usr/lib/voxtype/voxtype-vulkan /usr/lib/voxtype/voxtype-avx2 \
-           /usr/lib/voxtype/voxtype-gguf-worker-vulkan /usr/lib/voxtype/voxtype-gguf-worker; do
-    # No AVX-512 (zmm registers) anywhere: they must run on every AVX2 CPU.
-    DISASM=$(objdump -d --no-show-raw-insn "$bin")
-    [[ $DISASM != *'%zmm'* ]] || die "$bin uses AVX-512"
-done
+info "Installing them..."
+dnf install -y -q --setopt=install_weak_deps=False /output/voxtype-*.rpm
 TARGET=$(readlink -f /usr/bin/voxtype)
 [[ $TARGET == /usr/lib/voxtype/voxtype-vulkan ]] ||
     die "/usr/bin/voxtype does not point at the Vulkan daemon"
