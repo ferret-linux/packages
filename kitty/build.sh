@@ -79,7 +79,8 @@ tar -xf "$WORKDIR/slang.tar.gz" -C "$WORKDIR/slang"
 )
 STAGE="$SRC/linux-package"
 for binary in kitty kitten; do
-    [[ $("$STAGE/bin/$binary" --version) == *"$VERSION"* ]] || die "$binary doesn't run or isn't ${VERSION}"
+    reported=$("$STAGE/bin/$binary" --version) || die "$binary doesn't run"
+    [[ $reported == *"$VERSION"* ]] || die "$binary is ${reported}, not ${VERSION}"
 done
 
 # 3 — RPM

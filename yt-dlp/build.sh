@@ -32,7 +32,8 @@ curl -fsSL --retry 3 "$URL/releases/download/${VERSION}/SHA2-256SUMS" -o "$WORKD
 (cd "$WORKDIR" && sha256sum -c --ignore-missing --strict SHA2-256SUMS) || die "Checksum mismatch for yt-dlp.tar.gz"
 tar -xf "$WORKDIR/yt-dlp.tar.gz" -C "$WORKDIR"
 SRC="$WORKDIR/yt-dlp"
-[[ $(python3 "$SRC/yt-dlp" --version) == "$VERSION" ]] || die "yt-dlp doesn't run or isn't ${VERSION}"
+reported=$(python3 "$SRC/yt-dlp" --version) || die "yt-dlp doesn't run"
+[[ $reported == "$VERSION" ]] || die "yt-dlp is ${reported}, not ${VERSION}"
 
 # 2 — RPM
 # =============================================================================

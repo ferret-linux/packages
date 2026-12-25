@@ -52,7 +52,8 @@ export PI_SKIP_VERSION_CHECK=1
 exec /usr/bin/node ${CLI#"$STAGE"} "\$@"
 WRAPPER
 chmod 755 "$STAGE/usr/bin/pi"
-[[ $(node "$CLI" --version 2>&1) == *"$VERSION"* ]] || die "Pi doesn't run or isn't ${VERSION}"
+reported=$(node "$CLI" --version 2>&1) || die "Pi doesn't run"
+[[ $reported == *"$VERSION"* ]] || die "Pi is ${reported}, not ${VERSION}"
 
 # 2 — RPM
 # =============================================================================
