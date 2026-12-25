@@ -86,6 +86,13 @@ edit "voxtype file" 's|^%ghost %\{_bindir\}/voxtype$|%{_bindir}/voxtype|'
 # The Codex jail test runs bwrap, which needs unprivileged user namespaces:
 # build containers have none. Every other test runs.
 edit "skip jail test" 's|^(%\{vt_haswell_env\} cargo test --release --locked)$|\1 -- --skip meeting::assistant::tests::codex_runs_in_a_jail_that_hides_home|'
+# The preview tests put a stand-in OSD on PATH, but voxtype looks beside its own
+# binary first and finds the one %build left there (voxtype issue 1272). It is
+# already installed into the buildroot by the time the tests run.
+edit "preview tests" 's|^(%\{vt_haswell_env\} cargo test --release .*)$|rm -f target/release/voxtype-osd-gtk4\n\1|'
+# One test at a time: several write a script and run it at once, which fails
+# with "Text file busy" when another test starts a process in between.
+edit "serial tests" 's|^(%\{vt_haswell_env\} cargo test --release .* --) |\1 --test-threads=1 |'
 ok "Spec adapted"
 
 # 4 — Build
