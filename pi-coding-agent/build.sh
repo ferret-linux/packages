@@ -31,7 +31,7 @@ trap 'rm -rf "$WORKDIR"' EXIT
 info "Installing build dependencies..."
 build_deps rpm-build nodejs npm
 describe_source "npm:@earendil-works/pi-coding-agent@${VERSION}"
-describe_rpm pi-coding-agent "$VERSION" noarch
+describe_rpm pi-coding-agent "$VERSION" "$NVR_ARCH"
 describe_done
 RELEASE=$(mink_release)
 
