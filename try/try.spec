@@ -16,6 +16,7 @@ License:        MIT
 URL:            %{upstream_url}
 BuildArch:      noarch
 Requires:       ruby
+Requires:       rubygem-io-console
 
 %description
 try makes a dated directory for each experiment and finds old ones again
