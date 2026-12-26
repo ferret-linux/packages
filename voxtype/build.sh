@@ -93,6 +93,20 @@ edit "preview tests" 's|^(%\{vt_haswell_env\} cargo test --release .*)$|rm -f ta
 # One test at a time: several write a script and run it at once, which fails
 # with "Text file busy" when another test starts a process in between.
 edit "serial tests" 's|^(%\{vt_haswell_env\} cargo test --release .* --) |\1 --test-threads=1 |'
+# The overlay and the history window take their colors and style from Omarchy's
+# theme folder; Anarchy keeps the same files in its own.
+cat >"$WORKDIR/theme-folder" <<'THEME'
+#!/bin/bash
+set -euo pipefail
+for file in src/osd/theme.rs src/osd/shell_style.rs src/osd/style.rs quickshell/history.qml; do
+    grep -qE '\.(local/state|config)/omarchy' "$file" || {
+        printf '%s no longer names the theme folder\n' "$file" >&2
+        exit 1
+    }
+    sed -i -E 's#\.(local/state|config)/omarchy#.\1/anarchy#g' "$file"
+done
+THEME
+edit "theme folder" "s|^(%autosetup .*)$|\1\nbash $WORKDIR/theme-folder|"
 # The binaries must run on every AVX2 CPU, so AVX-512 (zmm registers) may only
 # be in the speech engine's avx512 module, which is used after asking the CPU,
 # and in the standard library's helpers when only that module calls them.
