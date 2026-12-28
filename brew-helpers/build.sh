@@ -25,12 +25,7 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # 1 — Build dependencies
 # =============================================================================
 info "Installing build dependencies..."
-if [[ $MODE == "describe" ]]; then
-    dnf install -y --setopt=install_weak_deps=False -q curl
-else
-    dnf install -y --setopt=install_weak_deps=False -q \
-        rpm-build curl
-fi
+build_deps rpm-build curl tar gzip
 ok "Build dependencies installed"
 
 RPMBUILD="$WORKDIR/rpmbuild"
@@ -39,30 +34,21 @@ mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
 # 2 — Upstream completion scripts
 # =============================================================================
-CURL_AUTH=()
-[[ -n "${GITHUB_TOKEN:-}" ]] && CURL_AUTH=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
-
 info "Detecting latest Homebrew/brew release..."
-TAG="$(curl -fsSL "${CURL_AUTH[@]}" \
-    -H 'Accept: application/vnd.github+json' \
-    https://api.github.com/repos/Homebrew/brew/releases/latest \
-    | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
-    | head -1)"
-[[ -n "$TAG" ]] || die "Failed to detect Homebrew/brew release tag"
-VERSION="${TAG#v}"
-[[ -n "$VERSION" ]] || die "Unexpected Homebrew tag format: $TAG"
-ok "Homebrew/brew tag: $TAG (version $VERSION)"
-
-RAW="https://raw.githubusercontent.com/Homebrew/brew/${TAG}"
-info "Fetching completions..."
-
-curl -fsSL "$RAW/completions/bash/brew"   -o "$SOURCES/bash-completion-brew"
-curl -fsSL "$RAW/completions/zsh/_brew"   -o "$SOURCES/zsh-completion-_brew"
-curl -fsSL "$RAW/completions/fish/brew.fish" -o "$SOURCES/fish-completion-brew.fish"
-describe_git_tag https://github.com/Homebrew/brew.git "$TAG"
+VERSION=$(gh_latest_release Homebrew/brew)
+ok "Homebrew/brew $VERSION"
+describe_git_tag https://github.com/Homebrew/brew.git "$VERSION"
 describe_rpm "$NAME" "$VERSION" "$NVR_ARCH"
 describe_done
 RELEASE=$(mink_release)
+
+info "Fetching completions..."
+curl -fsSL -o "$WORKDIR/brew.tar.gz" "https://github.com/Homebrew/brew/archive/refs/tags/${VERSION}.tar.gz"
+mkdir "$WORKDIR/brew"
+tar -xzf "$WORKDIR/brew.tar.gz" -C "$WORKDIR/brew" --strip-components=1 "brew-${VERSION}/completions"
+cp "$WORKDIR/brew/completions/bash/brew" "$SOURCES/bash-completion-brew"
+cp "$WORKDIR/brew/completions/zsh/_brew" "$SOURCES/zsh-completion-_brew"
+cp "$WORKDIR/brew/completions/fish/brew.fish" "$SOURCES/fish-completion-brew.fish"
 
 for f in "$SOURCES"/bash-completion-brew \
          "$SOURCES"/zsh-completion-_brew \
