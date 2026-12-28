@@ -85,6 +85,18 @@ check "a pinned app's recipe is hashed" grep -qP '^recipe\t[0-9a-f]{64}$' "$a"
 printf 'hello %s\n' "$commit" > "$work/clash"
 check "a pin named like a recipe here is refused" bash -c "! ANARCHY_PINS='$work/clash' '$scripts/describe-all.sh' '$work/all' >/dev/null 2>&1"
 
+# A container that is away the first time each package asks for it.
+cat > "$work/flaky" <<'EOF'
+#!/bin/bash
+for arg in "$@"; do [[ $arg == *:/describe ]] && out=${arg%:/describe}; done
+[[ -e $FLAKY/asked ]] || { touch "$FLAKY/asked"; echo "503" >&2; exit 1; }
+printf 'rpm\tx\t1\tnoarch\t\n' > "$out/describe.tsv"
+EOF
+chmod +x "$work/flaky"
+: > "$work/no-pins"
+check "a package that fails to describe once is tried again" env FLAKY="$work" CONTAINER="$work/flaky" RETRY_AFTER=0 \
+  RECIPES="$here/fixtures" ANARCHY_PINS="$work/no-pins" "$scripts/describe-all.sh" "$work/again" hello
+
 check "an unknown mode is refused" bash -c "! '$container' run --rm -v '$scripts:/helpers:ro' -v '$here/fixtures:/repo:ro' \
   -e FERRET_LIB=/helpers/lib.sh '$image' bash /repo/hello/build.sh bogus >/dev/null 2>&1"
 

@@ -4,8 +4,10 @@
 #
 #  Describes every recipe here and every app in the anarchy repo's
 #  packaging/pins (or the named ones) into <outdir>/<package>.tsv, JOBS (4)
-#  at a time. Fails if any fails to describe, so a plan is never made from a
-#  partial set: a package left out would look removed.
+#  at a time. One that fails is tried twice more, RETRY_AFTER (60) seconds
+#  apart, as it is mostly a server that is away for a moment. Fails if any still
+#  fails, so a plan is never made from a partial set: a package left out would
+#  look removed.
 #
 #  ANARCHY_PINS names the pins file; without it, main's is fetched into
 #  <outdir>/../anarchy-pins and used for every package.
@@ -76,12 +78,20 @@ describe_one() {
 export -f describe_one
 export scripts out logs RECIPES="$recipes"
 
-# shellcheck disable=SC2016 # $1 is the inner bash's argument
-printf '%s\n' "${packages[@]}" | xargs -P "${JOBS:-4}" -I{} bash -c 'describe_one "$1"' _ {}
+missing=("${packages[@]}")
+for try in 1 2 3; do
+  if ((try > 1)); then
+    echo "trying again in ${RETRY_AFTER:-60} seconds: ${missing[*]}" >&2
+    sleep "${RETRY_AFTER:-60}"
+  fi
+  # shellcheck disable=SC2016 # $1 is the inner bash's argument
+  printf '%s\n' "${missing[@]}" | xargs -P "${JOBS:-4}" -I{} bash -c 'describe_one "$1"' _ {}
 
-missing=()
-for package in "${packages[@]}"; do
-  [[ -s $out/$package.tsv ]] || missing+=("$package")
+  missing=()
+  for package in "${packages[@]}"; do
+    [[ -s $out/$package.tsv ]] || missing+=("$package")
+  done
+  ((${#missing[@]} > 0)) || break
 done
 if ((${#missing[@]} > 0)); then
   echo "not described: ${missing[*]}" >&2
