@@ -71,6 +71,12 @@ die() {
   exit 1
 }
 
+# Every download a recipe makes gets past a server that is busy or briefly
+# away. A recipe's own --retry comes later, so it wins.
+curl() {
+  command curl --retry 6 --retry-connrefused --connect-timeout 30 "$@"
+}
+
 _describe() {
   [[ $MODE == "describe" ]] || return 0
   local IFS=$'\t'
@@ -234,7 +240,7 @@ describe_git_tag() {
 # fetch_tarball URL DEST
 fetch_tarball() {
   local url=$1 dest=$2 sum
-  curl -fsSL --retry 3 "$url" -o "$dest" || die "cannot download $url"
+  curl -fsSL "$url" -o "$dest" || die "cannot download $url"
   sum=$(sha256sum "$dest") || die "cannot hash $dest"
   describe_source "tarball:$url@sha256:${sum%% *}"
 }
@@ -242,7 +248,7 @@ fetch_tarball() {
 _curl_api() {
   local auth=()
   [[ -n ${GITHUB_TOKEN:-} ]] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
-  curl -fsSL --retry 3 "${auth[@]}" "$@"
+  curl -fsSL "${auth[@]}" "$@"
 }
 
 # gh_latest_release OWNER/REPO
@@ -271,7 +277,7 @@ git_latest_tag() {
 
 npm_latest() {
   local json version
-  json=$(curl -fsSL --retry 3 "https://registry.npmjs.org/${1//\//%2f}") || die "cannot read $1 from npm"
+  json=$(curl -fsSL "https://registry.npmjs.org/${1//\//%2f}") || die "cannot read $1 from npm"
   version=$(jq -r '."dist-tags".latest // empty' <<<"$json") || die "cannot read $1 from npm"
   [[ -n $version ]] || die "npm has no latest version of $1"
   printf '%s\n' "$version"
