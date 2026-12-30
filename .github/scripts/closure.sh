@@ -33,10 +33,13 @@ fi
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 
+# One look at every package, into $log. Fails when it could not be taken.
 # repoclosure exits non-zero when it finds anything, so its status alone does
 # not say whether it ran: the marker lines and the packages it names do.
-# shellcheck disable=SC2016 # the script runs, and expands, inside the container
-"$container" run --rm "${mounts[@]}" -e BASEURL="$baseurl" "$image" bash -c '
+check() {
+  local status
+  # shellcheck disable=SC2016 # the script runs, and expands, inside the container
+  "$container" run --rm "${mounts[@]}" -e BASEURL="$baseurl" "$image" bash -c '
   set -euo pipefail
   dnf install -y -q --setopt=install_weak_deps=False dnf5-plugins >&2
   for file in fedora-multimedia fedora-cdrtools fedora-nvidia; do
@@ -49,17 +52,22 @@ trap 'rm -f "$log"' EXIT
   status=0
   dnf repoclosure --check ferret --newest 2>&1 || status=$?
   echo "closure: exit $status"
-' >"$log" || {
-  cat "$log" >&2
-  exit 1
+' >"$log" || return 1
+  status=$(sed -n 's/^closure: exit \([0-9]*\)$/\1/p' "$log")
+  grep -qx "closure: ran" "$log" && [[ -n $status ]] &&
+    { [[ $status == 0 ]] || grep -q '^package: ' "$log"; }
 }
-status=$(sed -n 's/^closure: exit \([0-9]*\)$/\1/p' "$log")
-if ! grep -qx "closure: ran" "$log" || [[ -z $status ]] ||
-  { [[ $status != 0 ]] && ! grep -q '^package: ' "$log"; }; then
-  echo "the closure check did not run:" >&2
+
+# A mirror that is slow for a minute would otherwise throw away every package
+# the run has built.
+for attempt in 1 2 3; do
+  # shellcheck disable=SC2310 # its failure is what the loop is for
+  check && break
+  echo "the closure check did not run (attempt $attempt of 3):" >&2
   cat "$log" >&2
-  exit 1
-fi
+  ((attempt < 3)) || exit 1
+  sleep "${CLOSURE_RETRY_WAIT:-60}"
+done
 
 # Lines read "package: <name>-<version>-<release>.<arch> from ferret".
 sed -n 's/^package: \(.*\) from .*$/\1/p' "$log" | sed -E 's/-[^-]+-[^-]+$//' | LC_ALL=C sort -u >"$out"
