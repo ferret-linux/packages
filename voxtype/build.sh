@@ -41,7 +41,10 @@ dnf install -y -q --setopt=install_weak_deps=False rpm-build which dbus-daemon b
 
 # 1 — Source and upstream's spec
 # =============================================================================
-VERSION=$(gh_latest_release peteonrails/voxtype)
+# Held at 1.4.5: 2.0's own speech engine cannot load Parakeet 110M, the model
+# dictation in Anarchy starts on, and 2.0 drops the daemons Anarchy runs by path
+# (default/voxtype/tiers.json there). Both have to change together.
+VERSION=1.4.5
 TAG="v$VERSION"
 RPMBUILD="$WORKDIR/rpmbuild"
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
