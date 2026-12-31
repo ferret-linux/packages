@@ -40,7 +40,7 @@ scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 recipes=${RECIPES:-$(cd "$scripts/../.." && pwd)}
 container=${CONTAINER:-docker}
 image=${BUILD_IMAGE:-quay.io/fedora/fedora-bootc:latest}
-anarchy_git=${ANARCHY_GIT:-https://github.com/itzNOELdev/anarchy.git}
+anarchy_git=${ANARCHY_GIT:-https://github.com/ferret-linux/anarchy.git}
 
 work=$(mktemp -d)
 # A docker build may leave root-owned files in the checkout; the runner is

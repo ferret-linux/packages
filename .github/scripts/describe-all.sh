@@ -27,7 +27,7 @@ trap 'rm -rf "$logs"' EXIT
 if [[ -z ${ANARCHY_PINS:-} ]]; then
   ANARCHY_PINS="$out/../anarchy-pins"
   gh api -H 'Accept: application/vnd.github.raw' \
-    'repos/itzNOELdev/anarchy/contents/packaging/pins?ref=main' > "$ANARCHY_PINS"
+    'repos/ferret-linux/anarchy/contents/packaging/pins?ref=main' > "$ANARCHY_PINS"
 fi
 pins_dir=$(dirname "$ANARCHY_PINS")
 pins_dir=$(cd "$pins_dir" && pwd)

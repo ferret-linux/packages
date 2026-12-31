@@ -117,7 +117,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh api -H 'Accept: application/vnd.github.raw' \
-            'repos/itzNOELdev/anarchy/contents/packaging/pins?ref=main' > state/anarchy-pins
+            'repos/ferret-linux/anarchy/contents/packaging/pins?ref=main' > state/anarchy-pins
           grep -v '^#' state/anarchy-pins
 
       # Describe runs every recipe's top half, in the same clean container the
@@ -419,7 +419,7 @@ jobs:
           if [[ -z $GH_TOKEN ]]; then
             echo "::notice::ANARCHY_DISPATCH_TOKEN is not set; the Anarchy images pick the packages up on their schedule"
           else
-            gh workflow run builder.yml -R itzNOELdev/anarchy --ref main
+            gh workflow run builder.yml -R ferret-linux/anarchy --ref main
           fi
 
       # Assets neither this run's manifest nor the last one names, once they
