@@ -149,7 +149,7 @@ multiple built-in themes, TUI configuration, and terminal resizing support." \
 # — otter
 # =============================================================================
 info "[otter] Detecting latest tag..."
-OTTER_TAG=$(git ls-remote --tags https://github.com/ferret-linux/otter.git \
+OTTER_TAG=$(git ls-remote --tags https://github.com/reynard-linux/otter.git \
     | grep -o 'refs/tags/[^^{}]*$' \
     | sed 's|refs/tags/||' \
     | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
@@ -159,7 +159,7 @@ OTTER_TAG=$(git ls-remote --tags https://github.com/ferret-linux/otter.git \
 [[ -n "$OTTER_TAG" ]] || die "[otter] Failed to detect latest tag"
 ok "[otter] Tag: $OTTER_TAG"
 
-describe_git_tag https://github.com/ferret-linux/otter.git "$OTTER_TAG"
+describe_git_tag https://github.com/reynard-linux/otter.git "$OTTER_TAG"
 describe_rpm "otter" "$OTTER_TAG" "$NVR_ARCH"
 describe_done
 
@@ -169,7 +169,7 @@ mkdir -p "$OTTER_WORKDIR"
 
 info "[otter] Cloning at $OTTER_TAG..."
 git clone --depth 1 --branch "$OTTER_TAG" \
-    https://github.com/ferret-linux/otter.git \
+    https://github.com/reynard-linux/otter.git \
     "$OTTER_WORKDIR/src"
 ok "[otter] Source cloned"
 

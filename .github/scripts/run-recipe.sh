@@ -40,7 +40,7 @@ scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 recipes=${RECIPES:-$(cd "$scripts/../.." && pwd)}
 container=${CONTAINER:-docker}
 image=${BUILD_IMAGE:-quay.io/fedora/fedora-bootc:latest}
-reynard_git=${REYNARD_GIT:-https://github.com/ferret-linux/reynard.git}
+reynard_git=${REYNARD_GIT:-https://github.com/reynard-linux/reynard.git}
 
 work=$(mktemp -d)
 # A docker build may leave root-owned files in the checkout; the runner is

@@ -13,7 +13,7 @@ Release:        %{pkg_release}%{?dist}
 Summary:        Spin up host-integrated container environments
 License:        GPL-3.0-only
 BuildArch:      x86_64
-URL:            https://github.com/ferret-linux/otter
+URL:            https://github.com/reynard-linux/otter
 
 %description
 Otter is a container environment manager for host-integrated containers that

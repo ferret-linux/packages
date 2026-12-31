@@ -27,7 +27,7 @@ trap 'rm -rf "$logs"' EXIT
 if [[ -z ${REYNARD_PINS:-} ]]; then
   REYNARD_PINS="$out/../reynard-pins"
   gh api -H 'Accept: application/vnd.github.raw' \
-    'repos/ferret-linux/reynard/contents/packaging/pins?ref=main' > "$REYNARD_PINS"
+    'repos/reynard-linux/reynard/contents/packaging/pins?ref=main' > "$REYNARD_PINS"
 fi
 pins_dir=$(dirname "$REYNARD_PINS")
 pins_dir=$(cd "$pins_dir" && pwd)

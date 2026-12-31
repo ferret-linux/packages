@@ -2,7 +2,7 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
   <vendor>Ferret Linux</vendor>
-  <vendor_url>https://github.com/ferret-linux</vendor_url>
+  <vendor_url>https://github.com/reynard-linux</vendor_url>
   <action id="org.ferretlinux.homebrew.manage">
     <description>Install, update and remove Homebrew software</description>
     <message>Authentication is needed to change the software everyone here has from Homebrew</message>

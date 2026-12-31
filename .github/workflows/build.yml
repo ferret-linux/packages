@@ -91,7 +91,7 @@ jobs:
           set -euo pipefail
           mkdir -p state
           if gh api -H 'Accept: application/vnd.github.raw' \
-              repos/ferret-linux/ferret-linux.github.io/contents/repo/pkgs/x86_64/manifest.json \
+              repos/reynard-linux/reynard-linux.github.io/contents/repo/pkgs/x86_64/manifest.json \
               > state/manifest.json 2> state/manifest.err; then
             echo "manifest: $(jq '.packages | length' state/manifest.json) packages"
           elif grep -q 'HTTP 404' state/manifest.err; then
@@ -117,7 +117,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh api -H 'Accept: application/vnd.github.raw' \
-            'repos/ferret-linux/reynard/contents/packaging/pins?ref=main' > state/reynard-pins
+            'repos/reynard-linux/reynard/contents/packaging/pins?ref=main' > state/reynard-pins
           grep -v '^#' state/reynard-pins
 
       # Describe runs every recipe's top half, in the same clean container the
@@ -133,7 +133,7 @@ jobs:
       # moved on) are rebuilt; the list also tells publish which failures were
       # there before this run.
       - name: Check what installs
-        run: bash .github/scripts/closure.sh https://ferret-linux.github.io/repo/pkgs/x86_64/ state/broken.txt
+        run: bash .github/scripts/closure.sh https://reynard-linux.github.io/repo/pkgs/x86_64/ state/broken.txt
 
       - name: Plan the build
         id: plan
@@ -343,7 +343,7 @@ jobs:
       - name: Checkout website repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: ferret-linux/ferret-linux.github.io
+          repository: reynard-linux/reynard-linux.github.io
           token: ${{ secrets.WEBSITE_REPO_PAT }}
           path: website
 
@@ -419,7 +419,7 @@ jobs:
           if [[ -z $GH_TOKEN ]]; then
             echo "::notice::REYNARD_DISPATCH_TOKEN is not set; the Reynard images pick the packages up on their schedule"
           else
-            gh workflow run builder.yml -R ferret-linux/reynard --ref main
+            gh workflow run builder.yml -R reynard-linux/reynard --ref main
           fi
 
       # Assets neither this run's manifest nor the last one names, once they

@@ -45,7 +45,7 @@ check() {
   for file in fedora-multimedia fedora-cdrtools fedora-nvidia; do
     dnf config-manager addrepo --from-repofile="https://negativo17.org/repos/$file.repo" >&2
   done
-  dnf config-manager addrepo --from-repofile=https://ferret-linux.github.io/repo/ferret-kmods.repo >&2
+  dnf config-manager addrepo --from-repofile=https://reynard-linux.github.io/repo/ferret-kmods.repo >&2
   dnf config-manager addrepo --id=ferret --set=baseurl="$BASEURL" --set=gpgcheck=0 >&2
   dnf makecache -y -q >&2
   echo "closure: ran"
