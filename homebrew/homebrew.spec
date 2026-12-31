@@ -50,7 +50,7 @@ install -Dm644 $s/homebrew-setup.service %{buildroot}/usr/lib/systemd/system/hom
 install -Dm644 $s/homebrew-update.service %{buildroot}/usr/lib/systemd/system/homebrew-update.service
 install -Dm644 $s/homebrew-update.timer %{buildroot}/usr/lib/systemd/system/homebrew-update.timer
 install -Dm644 $s/80-homebrew.preset %{buildroot}/usr/lib/systemd/system-preset/80-homebrew.preset
-install -Dm644 $s/org.ferretlinux.homebrew.policy %{buildroot}/usr/share/polkit-1/actions/org.ferretlinux.homebrew.policy
+install -Dm644 $s/org.reynardlinux.homebrew.policy %{buildroot}/usr/share/polkit-1/actions/org.reynardlinux.homebrew.policy
 install -Dm644 $s/49-homebrew.rules %{buildroot}/usr/share/polkit-1/rules.d/49-homebrew.rules
 install -Dm644 $s/profile.sh %{buildroot}/etc/profile.d/homebrew.sh
 install -Dm644 $s/homebrew.fish %{buildroot}/usr/share/fish/vendor_conf.d/homebrew.fish
@@ -79,7 +79,7 @@ install -Dm644 $s/fish-completion-brew.fish %{buildroot}/usr/share/fish/vendor_c
 /usr/lib/systemd/system/homebrew-update.service
 /usr/lib/systemd/system/homebrew-update.timer
 /usr/lib/systemd/system-preset/80-homebrew.preset
-/usr/share/polkit-1/actions/org.ferretlinux.homebrew.policy
+/usr/share/polkit-1/actions/org.reynardlinux.homebrew.policy
 /usr/share/polkit-1/rules.d/49-homebrew.rules
 /etc/profile.d/homebrew.sh
 /usr/share/fish/vendor_conf.d/homebrew.fish

@@ -3,7 +3,7 @@
 #  nvidia-container-toolkit/build.sh
 #
 #  Republish NVIDIA's official Container Toolkit RPMs (plus their dependency
-#  closure) into Ferret's repo, and build an SELinux policy package from
+#  closure) into Reynard's repo, and build an SELinux policy package from
 #  NVIDIA's own dgx-selinux sources. No COPRs, no Terra.
 #
 #  The upstream package ships `nvidia-cdi-refresh.{service,path}` itself, so
@@ -13,7 +13,7 @@ set -euo pipefail
 
 shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
-source "${FERRET_LIB:?}"
+source "${REYNARD_LIB:?}"
 
 if [[ $MODE == "build" ]]; then
     # /root is a dangling symlink to var/roothome in fedora-bootc: replace it

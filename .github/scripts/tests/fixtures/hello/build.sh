@@ -3,7 +3,7 @@
 set -euo pipefail
 shopt -s inherit_errexit
 # shellcheck source=../../../lib.sh
-source "${FERRET_LIB:?}"
+source "${REYNARD_LIB:?}"
 
 build_deps rpm-build zlib-devel
 describe_source git:fixture@0000000

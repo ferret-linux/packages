@@ -47,7 +47,7 @@ work=$(mktemp -d)
 # thrown away anyway.
 trap 'rm -rf "$work" 2>/dev/null || true' EXIT
 
-env=(-e GITHUB_TOKEN -e RELEASE_N -e FERRET_LIB=/helpers/lib.sh -e DESCRIBE_OUT=/describe/describe.tsv)
+env=(-e GITHUB_TOKEN -e RELEASE_N -e REYNARD_LIB=/helpers/lib.sh -e DESCRIBE_OUT=/describe/describe.tsv)
 if [[ -f $recipes/$package/build.sh ]]; then
   recipe_dir="$recipes/$package"
   mounts=(-v "$recipes:/repo:ro")

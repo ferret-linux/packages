@@ -10,7 +10,7 @@ set -euo pipefail
 shopt -s inherit_errexit
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../.github/scripts/lib.sh
-source "${FERRET_LIB:?}"
+source "${REYNARD_LIB:?}"
 
 NAME=homebrew
 
@@ -77,7 +77,7 @@ install -m644 "$PREFIX/Homebrew/completions/zsh/_brew" "$SOURCES/zsh-completion-
 install -m644 "$PREFIX/Homebrew/completions/fish/brew.fish" "$SOURCES/fish-completion-brew.fish"
 for f in brew brew-repair as-owner look-up setup update brew.env profile.sh homebrew.fish homebrew.sysusers \
     homebrew-setup.service homebrew-update.service homebrew-update.timer 80-homebrew.preset \
-    org.ferretlinux.homebrew.policy 49-homebrew.rules 60-homebrew-fonts.conf; do
+    org.reynardlinux.homebrew.policy 49-homebrew.rules 60-homebrew-fonts.conf; do
     cp "$SCRIPT_DIR/$f" "$SOURCES/$f"
 done
 spec_from "$SCRIPT_DIR/homebrew.spec" "$RPMBUILD/SPECS/homebrew.spec" \

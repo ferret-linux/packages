@@ -27,5 +27,5 @@ install -m 0755 %{SOURCE0} %{buildroot}%{_bindir}/lazydocker
 %{_bindir}/lazydocker
 
 %changelog
-* %(date "+%a %b %d %Y") Ferret Linux <ferret-linux> - %{version}-1
+* %(date "+%a %b %d %Y") Reynard Linux <reynard-linux> - %{version}-1
 - Package upstream %{pkg_version} Linux x86_64 release binary

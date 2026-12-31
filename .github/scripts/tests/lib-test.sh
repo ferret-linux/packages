@@ -57,7 +57,7 @@ cat > "$repo/app/packaging/build.sh" <<'EOF'
 # reynard:folders=extra
 set -euo pipefail
 shopt -s inherit_errexit
-source "${FERRET_LIB:?}"
+source "${REYNARD_LIB:?}"
 [[ -f $SRC/../extra/file && ! -e $SRC/../other ]] || die "wrong folders checked out"
 describe_rpm app "$(< "$SRC/VERSION")" noarch "$REYNARD_SNAPSHOT"
 describe_done
@@ -98,6 +98,6 @@ check "a package that fails to describe once is tried again" env FLAKY="$work" C
   RECIPES="$here/fixtures" REYNARD_PINS="$work/no-pins" "$scripts/describe-all.sh" "$work/again" hello
 
 check "an unknown mode is refused" bash -c "! '$container' run --rm -v '$scripts:/helpers:ro' -v '$here/fixtures:/repo:ro' \
-  -e FERRET_LIB=/helpers/lib.sh '$image' bash /repo/hello/build.sh bogus >/dev/null 2>&1"
+  -e REYNARD_LIB=/helpers/lib.sh '$image' bash /repo/hello/build.sh bogus >/dev/null 2>&1"
 
 exit $((failures > 0))

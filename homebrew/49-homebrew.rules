@@ -2,12 +2,12 @@
 // without a password: it is done as the linuxbrew account, never as root.
 // Anybody else is asked for an administrator's.
 polkit.addRule(function (action, subject) {
-  if (action.id == "org.ferretlinux.homebrew.manage" && action.lookup("user") == "linuxbrew" &&
+  if (action.id == "org.reynardlinux.homebrew.manage" && action.lookup("user") == "linuxbrew" &&
       subject.isInGroup("wheel")) {
     return polkit.Result.YES;
   }
   // Looking something up changes nothing (look-up sees to that).
-  if (action.id == "org.ferretlinux.homebrew.look-up" && action.lookup("user") == "linuxbrew") {
+  if (action.id == "org.reynardlinux.homebrew.look-up" && action.lookup("user") == "linuxbrew") {
     return polkit.Result.YES;
   }
   // The account's services go on with nobody signed in.

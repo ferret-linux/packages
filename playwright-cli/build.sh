@@ -10,7 +10,7 @@ set -euo pipefail
 
 shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
-source "${FERRET_LIB:?}"
+source "${REYNARD_LIB:?}"
 
 VERSION=$(npm_latest @playwright/cli)
 

@@ -324,7 +324,7 @@ jobs:
           set -euo pipefail
           if ! gh release view "pkgs-rpm" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release create "pkgs-rpm" --repo "${{ github.repository }}" \
-              --title "pkgs-rpm" --latest=false --notes "Ferret Linux packages"
+              --title "pkgs-rpm" --latest=false --notes "Reynard Linux packages"
           fi
           gh release view "pkgs-rpm" --repo "${{ github.repository }}" \
             --json assets --jq '.assets[].name' > state/published.txt

@@ -80,5 +80,5 @@ fi
 %{_licensedir}/%{name}/LICENSE-dgx-selinux
 
 %changelog
-* %(date '+%a %b %d %Y') Ferret Linux <ferret-linux> - %{version}-1
+* %(date '+%a %b %d %Y') Reynard Linux <reynard-linux> - %{version}-1
 - Package NVIDIA dgx-selinux policy for the Container Toolkit

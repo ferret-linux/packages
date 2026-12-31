@@ -3,14 +3,14 @@
 #  prime-run/build.sh
 #
 #  prime-run is a tiny Terra helper that launches apps on the discrete GPU.
-#  Terra isn't allowed as an image repo, so republish it into Ferret's repo
+#  Terra isn't allowed as an image repo, so republish it into Reynard's repo
 #  at build time like the other Terra-sourced packages.
 # =============================================================================
 set -euo pipefail
 
 shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
-source "${FERRET_LIB:?}"
+source "${REYNARD_LIB:?}"
 
 if [[ $MODE == "build" ]]; then
     # /root is a dangling symlink to var/roothome in fedora-bootc: replace it

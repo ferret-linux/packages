@@ -8,7 +8,7 @@ set -euo pipefail
 
 shopt -s inherit_errexit
 # shellcheck source=../.github/scripts/lib.sh
-source "${FERRET_LIB:?}"
+source "${REYNARD_LIB:?}"
 
 URL=https://github.com/herdrdev/herdr
 VERSION=$(gh_latest_release herdrdev/herdr)

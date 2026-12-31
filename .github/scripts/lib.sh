@@ -7,8 +7,8 @@
 #      bash build.sh describe     # say what it would build, and from what
 #      bash build.sh build        # build it into /output
 #
-#  and starts with `source "${FERRET_LIB:?}"`. The runner (run-recipe.sh) sets
-#  FERRET_LIB, DESCRIBE_OUT (describe) and RELEASE_N (build).
+#  and starts with `source "${REYNARD_LIB:?}"`. The runner (run-recipe.sh) sets
+#  REYNARD_LIB, DESCRIBE_OUT (describe) and RELEASE_N (build).
 #
 #  describe runs the recipe's top half: version lookups, downloads, repo set-up
 #  and `build_deps`, each recording what the build would use, up to
@@ -37,14 +37,14 @@
 #    spec_from TEMPLATE OUT NAME=VALUE...    a recipe's .spec, with its values
 #    describe_done                           end of the describe half
 #
-#  FERRET_HELPERS is part of every fingerprint: raise it when a helper changes
+#  REYNARD_HELPERS is part of every fingerprint: raise it when a helper changes
 #  what gets built.
 # =============================================================================
 
-[[ -n ${FERRET_HELPERS:-} ]] && return 0
+[[ -n ${REYNARD_HELPERS:-} ]] && return 0
 # A failure inside $(...) fails the command substitution, functions included.
 shopt -s inherit_errexit
-FERRET_HELPERS=1
+REYNARD_HELPERS=1
 
 MODE=${1:-}
 case $MODE in
@@ -93,7 +93,7 @@ describe_republish() {
 
 describe_done() {
   if [[ $MODE == "describe" ]]; then
-    _describe helpers "$FERRET_HELPERS"
+    _describe helpers "$REYNARD_HELPERS"
     _describe dist "$NVR_DIST"
     exit 0
   fi
