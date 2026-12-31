@@ -1,0 +1,2 @@
+enable homebrew-setup.service
+enable homebrew-update.timer

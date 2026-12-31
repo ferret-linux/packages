@@ -1,0 +1,13 @@
+#!/bin/bash
+# Puts Homebrew back as the image has it, and updates it. What was installed
+# with it stays.
+
+case ${1:-} in
+"") ;;
+*)
+  echo "Usage: brew-repair    Put Homebrew back in order; what you installed stays" >&2
+  exit 1
+  ;;
+esac
+
+pkexec /usr/libexec/homebrew/setup --repair && brew update && brew --version

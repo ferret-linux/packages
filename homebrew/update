@@ -1,0 +1,20 @@
+#!/bin/bash
+# Updates Homebrew and what was installed with it, as its owner, in the
+# background. Nothing installed, offline or on a connection paid for by use, it
+# does nothing.
+set -euo pipefail
+
+prefix=/home/linuxbrew/.linuxbrew
+brew=$prefix/sbin/brew
+
+shopt -s nullglob
+installed=("$prefix"/Cellar/* "$prefix"/Caskroom/*)
+(( ${#installed[@]} > 0 )) || exit 0
+metered=$(busctl --json=short get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager \
+  org.freedesktop.NetworkManager Metered 2>/dev/null | jq -r .data) || true
+[[ $metered != "1" && $metered != "3" ]] || exit 0
+getent hosts formulae.brew.sh >/dev/null || exit 0
+
+cd /home/linuxbrew
+"$brew" update
+"$brew" upgrade

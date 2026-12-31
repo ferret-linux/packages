@@ -1,0 +1,2 @@
+# Without a password or a shell, but not closed: `brew services` runs as it.
+u linuxbrew - "Homebrew" /home/linuxbrew

@@ -1,0 +1,13 @@
+[Unit]
+Description=Put Homebrew in place
+Documentation=https://docs.brew.sh
+RequiresMountsFor=/home /var/home
+After=systemd-sysusers.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/homebrew/setup
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

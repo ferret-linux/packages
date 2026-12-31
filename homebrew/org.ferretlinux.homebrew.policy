@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Ferret Linux</vendor>
+  <vendor_url>https://github.com/ferret-linux</vendor_url>
+  <action id="org.ferretlinux.homebrew.manage">
+    <description>Install, update and remove Homebrew software</description>
+    <message>Authentication is needed to change the software everyone here has from Homebrew</message>
+    <icon_name>system-software-install</icon_name>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/homebrew/as-owner</annotate>
+  </action>
+  <action id="org.ferretlinux.homebrew.look-up">
+    <description>Look up software in Homebrew</description>
+    <message>Authentication is needed to look up software in Homebrew</message>
+    <icon_name>system-software-install</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/homebrew/look-up</annotate>
+  </action>
+</policyconfig>

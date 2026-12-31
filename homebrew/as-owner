@@ -1,0 +1,48 @@
+#!/bin/bash -p
+# Runs brew as the account that owns Homebrew, for /usr/bin/brew, which asks
+# polkit: as-owner [HOMEBREW_NAME=value]... -- <brew arguments>
+# -p keeps Bash from reading anything out of the caller's environment first.
+
+if [[ $(id -un) != "linuxbrew" ]]; then
+  echo "This runs as linuxbrew only." >&2
+  exit 1
+fi
+
+while (( $# )) && [[ $1 != "--" ]]; do
+  [[ $1 =~ ^HOMEBREW_[A-Z0-9_]+= ]] || exit 1
+  export "${1?}"
+  shift
+done
+shift
+
+prefix=/home/linuxbrew/.linuxbrew
+export HOME=/home/linuxbrew USER=linuxbrew LOGNAME=linuxbrew SHELL=/bin/bash
+export PATH=$prefix/bin:$prefix/sbin:/usr/local/bin:/usr/bin
+umask 022
+cd "$HOME" || exit 1
+
+# Services are the account's own, and go on with nobody signed in. Its service
+# manager is only started, and kept, once a service is.
+for word in "$@"; do
+  [[ $word != -* ]] || continue
+  if [[ $word == "services" ]]; then
+    export XDG_RUNTIME_DIR=/run/user/$UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$UID/bus
+    if [[ " $* " =~ \ (start|restart|run)\  && ! -S $XDG_RUNTIME_DIR/bus ]]; then
+      loginctl enable-linger || exit 1
+      for (( i = 0; i < 100; i++ )); do
+        [[ ! -S $XDG_RUNTIME_DIR/bus ]] || break
+        sleep 0.1
+      done
+    fi
+  fi
+  break
+done
+
+# It opens its output by name for this, and the caller's isn't its to open.
+if [[ " $* " == *" bundle dump "* ]]; then
+  set -o pipefail
+  "$prefix/sbin/brew" "$@" | cat
+  exit
+fi
+
+exec "$prefix/sbin/brew" "$@"

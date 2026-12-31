@@ -1,0 +1,33 @@
+#!/bin/bash -p
+# Looks something up in Homebrew's index as the account that owns it, for
+# /usr/bin/brew: look-up <command> [names and options]
+# Anyone may, without a password, so it takes only commands that change nothing,
+# and only plain names: a path or somebody's tap would have that account run the
+# code in it.
+# -p keeps Bash from reading anything out of the caller's environment first.
+
+if [[ $(id -un) != "linuxbrew" ]]; then
+  echo "This runs as linuxbrew only." >&2
+  exit 1
+fi
+
+command=""
+for word in "$@"; do
+  if [[ ! $word =~ ^(-S|--?[a-z][a-z0-9-]*|[A-Za-z0-9][A-Za-z0-9@+._-]*)$ ]]; then
+    echo "Only an administrator can look up '$word'." >&2
+    exit 1
+  fi
+  [[ -n $command || $word == -* ]] || command=$word
+done
+case $command in
+search | info | abv | desc | deps | uses | outdated | missing | options | formulae | casks) ;;
+"") [[ $1 == "-S" ]] || exit 1 ;;
+*)
+  echo "Only an administrator can use brew $command." >&2
+  exit 1
+  ;;
+esac
+
+exec env -i HOME=/home/linuxbrew USER=linuxbrew LOGNAME=linuxbrew SHELL=/bin/bash TERM="${TERM:-dumb}" \
+  LANG="${LANG:-C.UTF-8}" PATH=/usr/bin PWD=/home/linuxbrew \
+  bash -pc 'umask 022; cd "$HOME" && exec /home/linuxbrew/.linuxbrew/sbin/brew "$@"' brew "$@"

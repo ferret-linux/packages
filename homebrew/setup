@@ -1,0 +1,53 @@
+#!/bin/bash
+# Puts the image's Homebrew in its place, as root: at the first start, and at
+# any other where it is damaged or belongs to somebody else. What was installed
+# with it stays. With --repair it is put back whether it looks damaged or not.
+set -euo pipefail
+
+owner=linuxbrew
+home=/home/linuxbrew
+prefix=$home/.linuxbrew
+archive=/usr/share/homebrew/homebrew.tar.zst
+
+as_owner() { runuser -u "$owner" -- "$@"; }
+
+[[ -d $home ]] || install -d -m 0755 -o "$owner" -g "$owner" "$home"
+
+# An account can get another number with another image, and a copy from before
+# is somebody's own.
+if [[ -e $prefix && $(stat -c %U "$prefix") != "$owner" || $(stat -c %U "$home") != "$owner" ]]; then
+  echo "Giving $home to $owner"
+  chown -Rh "$owner:$owner" "$home"
+fi
+
+whole() {
+  [[ -x $prefix/Homebrew/bin/brew && -s $prefix/Homebrew/Library/Homebrew/brew.sh && -s $prefix/Homebrew/.git/HEAD ]]
+}
+
+if [[ ${1:-} == "--repair" ]] || ! whole; then
+  echo "Unpacking Homebrew"
+  as_owner bash -euc '
+    prefix=$1 archive=$2 new=$1/.new
+    mkdir -p "$prefix"
+    rm -rf "$new"
+    mkdir "$new"
+    tar --zstd -xf "$archive" -C "$new"
+    if [[ -d $prefix/Homebrew/Library/Taps ]]; then
+      mv "$prefix/Homebrew/Library/Taps" "$new/Homebrew/Library/Taps"
+    fi
+    rm -rf "$prefix/Homebrew"
+    mv "$new/Homebrew" "$prefix/Homebrew"
+    rm -rf "$new"
+  ' setup "$prefix" "$archive"
+fi
+
+# The way in, wherever it is called from, is /usr/bin/brew; brew itself, which
+# finds everything from where its link is, is in sbin.
+if [[ $(readlink "$prefix/bin/brew") != "/usr/bin/brew" || $(readlink "$prefix/sbin/brew") != "../Homebrew/bin/brew" ]]; then
+  as_owner bash -euc '
+    cd "$1"
+    mkdir -p bin sbin etc include lib opt share var/homebrew/linked Cellar Caskroom Frameworks
+    ln -sfn ../Homebrew/bin/brew sbin/brew
+    ln -sfn /usr/bin/brew bin/brew
+  ' setup "$prefix"
+fi

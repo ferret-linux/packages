@@ -1,0 +1,14 @@
+[Unit]
+Description=Update Homebrew and what was installed with it
+Documentation=https://docs.brew.sh
+ConditionPathExists=/home/linuxbrew/.linuxbrew/sbin/brew
+Wants=network-online.target
+After=network-online.target homebrew-setup.service
+
+[Service]
+Type=oneshot
+User=linuxbrew
+ExecStart=/usr/libexec/homebrew/update
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle

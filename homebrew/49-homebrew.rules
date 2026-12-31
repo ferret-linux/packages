@@ -1,0 +1,18 @@
+// Administrators install with Homebrew as they would with a copy of their own,
+// without a password: it is done as the linuxbrew account, never as root.
+// Anybody else is asked for an administrator's.
+polkit.addRule(function (action, subject) {
+  if (action.id == "org.ferretlinux.homebrew.manage" && action.lookup("user") == "linuxbrew" &&
+      subject.isInGroup("wheel")) {
+    return polkit.Result.YES;
+  }
+  // Looking something up changes nothing (look-up sees to that).
+  if (action.id == "org.ferretlinux.homebrew.look-up" && action.lookup("user") == "linuxbrew") {
+    return polkit.Result.YES;
+  }
+  // The account's services go on with nobody signed in.
+  if (action.id == "org.freedesktop.login1.set-self-linger" && subject.user == "linuxbrew") {
+    return polkit.Result.YES;
+  }
+  return polkit.Result.NOT_HANDLED;
+});

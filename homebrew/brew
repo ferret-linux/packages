@@ -1,0 +1,116 @@
+#!/bin/bash
+# Homebrew for everyone on the computer. What is installed belongs to the
+# linuxbrew account, and anyone runs it. What only reads the files here runs as
+# you. What reads Homebrew's index of all there is runs as that account, which
+# keeps the one copy, and anyone may ask it. The rest changes something: that
+# account again, which polkit allows administrators.
+
+readonly OWNER=linuxbrew
+readonly PREFIX=${HOMEBREW_IMAGE_PREFIX:-/home/linuxbrew/.linuxbrew}
+readonly REAL=$PREFIX/sbin/brew
+readonly AS_OWNER=/usr/libexec/homebrew/as-owner
+readonly LOOK_UP=/usr/libexec/homebrew/look-up
+
+if [[ ! -x $REAL ]]; then
+  echo "Homebrew isn't in place yet. It is set up as the computer starts; brew-repair does it now." >&2
+  exit 1
+fi
+
+# Homebrew calling itself, or its owner.
+if [[ $(id -un) == "$OWNER" ]]; then
+  exec "$REAL" "$@"
+fi
+
+# The first word that isn't an option names the command, but for the options
+# that are commands of their own.
+command="" sub=""
+for word in "$@"; do
+  case $word in
+  --prefix | --cellar | --version | --cache | --repository | --repo | --caskroom | --env | --taps | --help)
+    [[ -n $command ]] || command=$word
+    ;;
+  -*) [[ -n $command || $word != "-S" ]] || command=search ;;
+  *)
+    if [[ -z $command ]]; then
+      command=$word
+    elif [[ -z $sub ]]; then
+      sub=$word
+    fi
+    ;;
+  esac
+done
+
+# Whether a command only reads the files here. One that isn't known is the
+# owner's: it may ask for a password it didn't need, but it works.
+reads() {
+  case $command in
+  "" | --* | help | list | ls | leaves | docs | log | command | commands | shellenv | which-formula | exec | x | \
+    command-not-found-init) ;;
+  tap) [[ -z $sub ]] ;;
+  bundle) [[ $sub =~ ^(exec|sh|env|edit|add|remove)$ ]] ;;
+  *) return 1 ;;
+  esac
+}
+
+if reads; then
+  # Updating is for the owner, so nobody else is told it failed.
+  export HOMEBREW_NO_AUTO_UPDATE=1
+  exec "$REAL" "$@"
+fi
+
+case $command in
+search | info | abv | desc | deps | uses | outdated | missing | options | formulae | casks)
+  if [[ " $(id -nG) " != *" wheel "* ]]; then
+    exec pkexec --user "$OWNER" "$LOOK_UP" "$@"
+  fi
+  ;;
+esac
+
+# Settings go along, but the places that are this user's, and what must not be
+# seen in the list of processes; a token belongs in /etc/homebrew/brew.env.
+settings=()
+for name in "${!HOMEBREW_@}"; do
+  case $name in
+  *TOKEN* | *PASSWORD* | *SECRET* | *KEY* | HOMEBREW_PREFIX | HOMEBREW_CELLAR | HOMEBREW_REPOSITORY | HOMEBREW_CACHE | \
+    HOMEBREW_LOGS | HOMEBREW_TEMP | HOMEBREW_IMAGE_PREFIX | HOMEBREW_BUNDLE_FILE*) ;;
+  *) settings+=("$name=${!name}") ;;
+  esac
+done
+
+# The owner can't reach this user's files, so a Brewfile goes in through the
+# standard input, and out through the standard output.
+if [[ $command == "bundle" ]]; then
+  file=${HOMEBREW_BUNDLE_FILE:-Brewfile} args=() take=false
+  for word in "$@"; do
+    if $take; then
+      file=$word take=false
+      continue
+    fi
+    case $word in
+    --file=*) file=${word#--file=} ;;
+    --file) take=true ;;
+    --global | -g)
+      file=$HOME/.Brewfile
+      for place in "${XDG_CONFIG_HOME:-$HOME/.config}/homebrew/Brewfile" "$HOME/.homebrew/Brewfile"; do
+        [[ ! -f $place ]] || file=$place
+      done
+      ;;
+    *) args+=("$word") ;;
+    esac
+  done
+  set -- "${args[@]}" --file=-
+  if [[ $file == "-" ]]; then
+    :
+  elif [[ $sub == "dump" ]]; then
+    if [[ -e $file && ! " ${args[*]} " =~ \ (--force|-f)\  ]]; then
+      echo "Error: $file already exists. To overwrite it, pass --force." >&2
+      exit 1
+    fi
+    list=$(pkexec --user "$OWNER" "$AS_OWNER" "${settings[@]}" -- "$@") && printf '%s\n' "$list" >"$file"
+    exit
+  else
+    exec <"$file" || exit 1
+  fi
+fi
+
+exec pkexec --user "$OWNER" "$AS_OWNER" "${settings[@]}" -- "$@"
