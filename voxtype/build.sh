@@ -89,7 +89,7 @@ edit "serial tests" 's|^(%\{vt_build_env\} cargo test --release .* --) |\1 --tes
 # They need only the same code, not the same speed.
 edit "light tests" 's|^(%\{vt_build_env\}) (cargo test --release .*)$|\1 CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \2|'
 # The overlay and the history window take their colors and style from Omarchy's
-# theme folder; Anarchy keeps the same files in its own.
+# theme folder; Reynard keeps the same files in its own.
 cat >"$WORKDIR/theme-folder" <<'THEME'
 #!/bin/bash
 set -euo pipefail
@@ -99,10 +99,10 @@ for file in src/osd/theme.rs src/osd/shell_style.rs src/osd/style.rs quickshell/
         printf '%s no longer names the theme folder\n' "$file" >&2
         exit 1
     }
-    sed -i -E 's#\.(local/state|config)/omarchy#.\1/anarchy#g' "$file"
+    sed -i -E 's#\.(local/state|config)/omarchy#.\1/reynard#g' "$file"
 done
 THEME
-# The speech engine refuses Parakeet 110M, the model of Anarchy's Medium,
+# The speech engine refuses Parakeet 110M, the model of Reynard's Medium,
 # for its encoder's biases, though its encoder reads and uses them for
 # other models. Let it. The engine is a git dependency, patched once fetched.
 cat >"$WORKDIR/encoder-biases" <<'BIASES'
@@ -122,7 +122,7 @@ sed -i -e 's/^    if g\.get_bool("stt\.parakeet\.encoder\.use_bias")? || /    le
 }
 BIASES
 edit "encoder biases" "0,/^export CARGO_HOME=.*/s|^export CARGO_HOME=.*|&\nbash $WORKDIR/encoder-biases|"
-# Moonshine, the models of Anarchy's Tiny and Light, makes up text past about 35
+# Moonshine, the models of Reynard's Tiny and Light, makes up text past about 35
 # seconds, writes nothing after a quiet start and stops at a pause. Cut dictations
 # at the pauses, and long ones at quiet points as is done for Cohere.
 cat >"$WORKDIR/moonshine-pauses.patch" <<'PAUSES'
@@ -300,7 +300,7 @@ info "Installing them..."
 dnf install -y -q --setopt=install_weak_deps=False /output/voxtype-*.rpm
 [[ $(voxtype --version) == "voxtype $VERSION" ]] || die "/usr/bin/voxtype is not $VERSION"
 
-# Anarchy's own models have to load and hear: a Voxtype that can't run them
+# Reynard's own models have to load and hear: a Voxtype that can't run them
 # breaks dictation for everyone (default/voxtype/tiers.json there). The recording
 # is played fourteen times over, each after a quiet second, which Moonshine only
 # gets right in pieces.
@@ -323,7 +323,7 @@ hears() {
     printf 'engine = "gguf"\n[gguf]\nmodel = "%s"\narchitecture = "%s"\nlanguage = "en"\ngguf_backend = "cpu"\n' \
         "$model" "$2" >"$WORKDIR/$1.toml"
     heard=$(XDG_RUNTIME_DIR="$WORKDIR/run" voxtype -q -c "$WORKDIR/$1.toml" transcribe "$WORKDIR/long.wav")
-    [[ $(grep -oi "being recorded" <<<"$heard" | wc -l) -eq 14 ]] || die "Anarchy's $1 model heard: $heard"
+    [[ $(grep -oi "being recorded" <<<"$heard" | wc -l) -eq 14 ]] || die "Reynard's $1 model heard: $heard"
     ok "$1 model works"
 }
 hears Tiny moonshine 8401eaf94ccb8d83f140079ac71ab1a73d9d1876689313382b18e5fc41995beb \

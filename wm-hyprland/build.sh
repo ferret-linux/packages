@@ -1,10 +1,10 @@
 #!/bin/bash
 # =============================================================================
-#  wm-hyprland/build.sh  —  Anarchy's Hyprland stack
+#  wm-hyprland/build.sh  —  Reynard's Hyprland stack
 #
 #  Republishes the Hyprland stack from the lionheartp/Hyprland COPR and the
 #  JetBrains Mono Nerd Font from Terra. collar, the titlebar plugin built
-#  against this COPR's exact hyprland-devel, is packaged from the anarchy
+#  against this COPR's exact hyprland-devel, is packaged from the reynard
 #  repo (collar/packaging/build.sh) and rebuilt whenever that moves.
 # =============================================================================
 set -euo pipefail

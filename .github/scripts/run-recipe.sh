@@ -10,19 +10,19 @@
 #              recipe's folder
 #    build     writes the RPMs to <outdir>; needs RELEASE_N
 #
-#  A package is a recipe here (<package>/build.sh) or one of Anarchy's apps:
-#  a folder named in the anarchy repo's packaging/pins (the file ANARCHY_PINS
+#  A package is a recipe here (<package>/build.sh) or one of Reynard's apps:
+#  a folder named in the reynard repo's packaging/pins (the file REYNARD_PINS
 #  names), whose recipe is <folder>/packaging/build.sh at the pinned commit.
-#  The app's folder, and any its recipe names on a `# anarchy:folders=` line,
+#  The app's folder, and any its recipe names on a `# reynard:folders=` line,
 #  are checked out alone and mounted at /src; the recipe gets SRC,
-#  ANARCHY_COMMIT and ANARCHY_SNAPSHOT (the date and hash of the last commit
+#  REYNARD_COMMIT and REYNARD_SNAPSHOT (the date and hash of the last commit
 #  that changed those folders, 20261216git31e0a30, so a pin moved past
 #  commits that leave them alone changes nothing), and the description gets
 #  the folders' git trees as its source.
 #
 #  CONTAINER (docker), BUILD_IMAGE, RECIPES (the folder holding
-#  <package>/build.sh, the repository root by default) and ANARCHY_GIT (the
-#  anarchy repository) override the defaults.
+#  <package>/build.sh, the repository root by default) and REYNARD_GIT (the
+#  reynard repository) override the defaults.
 # =============================================================================
 set -euo pipefail
 
@@ -40,7 +40,7 @@ scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 recipes=${RECIPES:-$(cd "$scripts/../.." && pwd)}
 container=${CONTAINER:-docker}
 image=${BUILD_IMAGE:-quay.io/fedora/fedora-bootc:latest}
-anarchy_git=${ANARCHY_GIT:-https://github.com/ferret-linux/anarchy.git}
+reynard_git=${REYNARD_GIT:-https://github.com/ferret-linux/reynard.git}
 
 work=$(mktemp -d)
 # A docker build may leave root-owned files in the checkout; the runner is
@@ -54,14 +54,14 @@ if [[ -f $recipes/$package/build.sh ]]; then
   entry="/repo/$package/build.sh"
   source_line=""
 else
-  commit=$(awk -v key="$package" '$1 == key { print $2 }' "${ANARCHY_PINS:-/dev/null}")
+  commit=$(awk -v key="$package" '$1 == key { print $2 }' "${REYNARD_PINS:-/dev/null}")
   [[ $commit =~ ^[0-9a-f]{40}$ ]] || {
     echo "no recipe at $recipes/$package/build.sh and no pin for $package" >&2
     exit 1
   }
-  src="$work/anarchy"
+  src="$work/reynard"
   git init -q "$src"
-  git -C "$src" remote add origin "$anarchy_git"
+  git -C "$src" remote add origin "$reynard_git"
   git -C "$src" sparse-checkout set "$package"
   # The history without file contents, for the last commit that changed
   # the app's folders.
@@ -73,7 +73,7 @@ else
     exit 1
   }
   folders=("$package")
-  extra=$(sed -n 's/^# anarchy:folders=//p' "$recipe_dir/build.sh" | head -1)
+  extra=$(sed -n 's/^# reynard:folders=//p' "$recipe_dir/build.sh" | head -1)
   if [[ -n $extra ]]; then
     IFS=, read -ra more <<<"$extra"
     folders+=("${more[@]}")
@@ -83,12 +83,12 @@ else
   for folder in "${folders[@]}"; do
     trees+=("$folder=$(git -C "$src" rev-parse "HEAD:$folder")")
   done
-  source_line="anarchy:$(IFS=,; echo "${trees[*]}")"
+  source_line="reynard:$(IFS=,; echo "${trees[*]}")"
   snapshot=$(TZ=UTC git -C "$src" log -1 --abbrev=7 --date=format-local:%Y%m%d --format='%cdgit%h' \
     HEAD -- "${folders[@]}")
   # Fresh per run, so the recipe may build inside it.
   mounts=(-v "$src:/src")
-  env+=(-e "SRC=/src/$package" -e "ANARCHY_COMMIT=$commit" -e "ANARCHY_SNAPSHOT=$snapshot")
+  env+=(-e "SRC=/src/$package" -e "REYNARD_COMMIT=$commit" -e "REYNARD_SNAPSHOT=$snapshot")
   entry="/src/$package/packaging/build.sh"
 fi
 

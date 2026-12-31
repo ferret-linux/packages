@@ -109,16 +109,16 @@ jobs:
           fi
           echo "published assets: $(wc -l < state/published.txt)"
 
-      # Anarchy's apps are built from the commits the anarchy repo pins. The
+      # Reynard's apps are built from the commits the reynard repo pins. The
       # file is read once here and handed to the build jobs with the plan, so
       # every job builds the commits that were described.
-      - name: Read Anarchy's pins
+      - name: Read Reynard's pins
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh api -H 'Accept: application/vnd.github.raw' \
-            'repos/ferret-linux/anarchy/contents/packaging/pins?ref=main' > state/anarchy-pins
-          grep -v '^#' state/anarchy-pins
+            'repos/ferret-linux/reynard/contents/packaging/pins?ref=main' > state/reynard-pins
+          grep -v '^#' state/reynard-pins
 
       # Describe runs every recipe's top half, in the same clean container the
       # build uses. If any recipe fails to describe, the run stops here: a plan
@@ -126,7 +126,7 @@ jobs:
       - name: Describe every recipe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ANARCHY_PINS: state/anarchy-pins
+          REYNARD_PINS: state/reynard-pins
         run: bash .github/scripts/describe-all.sh state/describe
 
       # Packages in the live repo that no longer install (a library they need
@@ -165,7 +165,7 @@ jobs:
           name: plan
           path: |
             state/plan.json
-            state/anarchy-pins
+            state/reynard-pins
             state/broken.txt
           retention-days: 1
 
@@ -209,7 +209,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_N: ${{ matrix.release_n }}
-          ANARCHY_PINS: state/anarchy-pins
+          REYNARD_PINS: state/reynard-pins
         run: bash .github/scripts/run-recipe.sh build "${{ matrix.package }}" "output/${{ matrix.package }}"
 
       - name: Sanitize RPM filenames
@@ -409,17 +409,17 @@ jobs:
           git push
           echo "pushed=true" >> "$GITHUB_OUTPUT"
 
-      # New packages are in the repo: build the Anarchy images with them now
+      # New packages are in the repo: build the Reynard images with them now
       # rather than on the images' schedule.
-      - name: Start the Anarchy image build
+      - name: Start the Reynard image build
         if: steps.commit.outputs.pushed == 'true'
         env:
-          GH_TOKEN: ${{ secrets.ANARCHY_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ secrets.REYNARD_DISPATCH_TOKEN }}
         run: |
           if [[ -z $GH_TOKEN ]]; then
-            echo "::notice::ANARCHY_DISPATCH_TOKEN is not set; the Anarchy images pick the packages up on their schedule"
+            echo "::notice::REYNARD_DISPATCH_TOKEN is not set; the Reynard images pick the packages up on their schedule"
           else
-            gh workflow run builder.yml -R ferret-linux/anarchy --ref main
+            gh workflow run builder.yml -R ferret-linux/reynard --ref main
           fi
 
       # Assets neither this run's manifest nor the last one names, once they

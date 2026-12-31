@@ -5,7 +5,7 @@
 #  Checks that every package in the Ferret repo at the given location (a URL,
 #  or a local folder holding repodata/) installs: dnf repoclosure, with only
 #  the newest build of each package counted, against Fedora and the repos
-#  Mink and Anarchy add while building their images. Writes the name of each
+#  Mink and Reynard add while building their images. Writes the name of each
 #  package that does not, one per line, to <out-file>; exits non-zero only
 #  when the check itself cannot run.
 #

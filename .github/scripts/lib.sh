@@ -17,7 +17,7 @@
 #  description; a changed fingerprint is a rebuild at a release only resolve.py
 #  chooses (`mink_release`).
 #
-#  Anarchy's apps keep their recipes in the anarchy repo and use these helpers
+#  Reynard's apps keep their recipes in the reynard repo and use these helpers
 #  too, so the names below are an interface between the two repositories:
 #
 #    describe_rpm NAME VERSION ARCH [INFO]   a built RPM; INFO goes in its release

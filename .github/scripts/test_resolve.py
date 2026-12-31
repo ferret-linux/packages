@@ -93,8 +93,8 @@ class Plan(unittest.TestCase):
         self.assertEqual((p["action"], p["n"], p["reasons"]), ("build", 2, ["recipe changed"]))
 
     def test_source_changed(self):
-        prev = entry_for(describe(**QT, source=("anarchy:den=aaa",)), 1)
-        p = plan_one(describe(**QT, source=("anarchy:den=bbb",)), prev)
+        prev = entry_for(describe(**QT, source=("reynard:den=aaa",)), 1)
+        p = plan_one(describe(**QT, source=("reynard:den=bbb",)), prev)
         self.assertEqual(p["reasons"], ["pin moved"])
         prev = entry_for(describe(**QT, source=("tarball:u@sha256:1",)), 1)
         p = plan_one(describe(**QT, source=("tarball:u@sha256:2",)), prev)

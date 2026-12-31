@@ -2,15 +2,15 @@
 # =============================================================================
 #  describe-all.sh <outdir> [package...]
 #
-#  Describes every recipe here and every app in the anarchy repo's
+#  Describes every recipe here and every app in the reynard repo's
 #  packaging/pins (or the named ones) into <outdir>/<package>.tsv, JOBS (4)
 #  at a time. One that fails is tried twice more, RETRY_AFTER (60) seconds
 #  apart, as it is mostly a server that is away for a moment. Fails if any still
 #  fails, so a plan is never made from a partial set: a package left out would
 #  look removed.
 #
-#  ANARCHY_PINS names the pins file; without it, main's is fetched into
-#  <outdir>/../anarchy-pins and used for every package.
+#  REYNARD_PINS names the pins file; without it, main's is fetched into
+#  <outdir>/../reynard-pins and used for every package.
 # =============================================================================
 set -euo pipefail
 
@@ -24,15 +24,15 @@ out=$(cd "$out" && pwd)
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 
-if [[ -z ${ANARCHY_PINS:-} ]]; then
-  ANARCHY_PINS="$out/../anarchy-pins"
+if [[ -z ${REYNARD_PINS:-} ]]; then
+  REYNARD_PINS="$out/../reynard-pins"
   gh api -H 'Accept: application/vnd.github.raw' \
-    'repos/ferret-linux/anarchy/contents/packaging/pins?ref=main' > "$ANARCHY_PINS"
+    'repos/ferret-linux/reynard/contents/packaging/pins?ref=main' > "$REYNARD_PINS"
 fi
-pins_dir=$(dirname "$ANARCHY_PINS")
+pins_dir=$(dirname "$REYNARD_PINS")
 pins_dir=$(cd "$pins_dir" && pwd)
-ANARCHY_PINS=$pins_dir/${ANARCHY_PINS##*/}
-export ANARCHY_PINS
+REYNARD_PINS=$pins_dir/${REYNARD_PINS##*/}
+export REYNARD_PINS
 
 all=()
 for recipe in "$recipes"/*/build.sh; do
@@ -40,7 +40,7 @@ for recipe in "$recipes"/*/build.sh; do
   all+=("${package##*/}")
 done
 # No pins at all is fine.
-pins=$(grep -E '^[a-z0-9-]+ [0-9a-f]{40}$' "$ANARCHY_PINS") || true
+pins=$(grep -E '^[a-z0-9-]+ [0-9a-f]{40}$' "$REYNARD_PINS") || true
 while read -r key _; do
   [[ -n $key ]] || continue
   if [[ -f $recipes/$key/build.sh ]]; then

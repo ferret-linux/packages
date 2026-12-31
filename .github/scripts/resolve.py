@@ -206,8 +206,8 @@ def _reasons(prev, d):
         reasons.append("helpers changed")
     # A new version brings a new source with it; say only what explains it.
     if sorted(prev.get("source", [])) != sorted(d.source) and not versioned:
-        anarchy = any(s.startswith("anarchy:") for s in d.source)
-        reasons.append("pin moved" if anarchy else "source changed")
+        reynard = any(s.startswith("reynard:") for s in d.source)
+        reasons.append("pin moved" if reynard else "source changed")
     return reasons or ["build inputs changed"]
 
 
