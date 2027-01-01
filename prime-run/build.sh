@@ -24,12 +24,7 @@ fi
 # =============================================================================
 info "Adding Terra repo (build-time only)..."
 dnf install -y --setopt=install_weak_deps=False -q dnf5-plugins
-# shellcheck disable=SC2016 # $releasever is expanded by dnf, not bash
-dnf install -y --nogpgcheck \
-    --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' \
-    terra-release -q
-dnf reinstall -y terra-release -q
-dnf makecache --refresh -q
+terra_repo
 ok "Terra repo ready"
 
 # 2 — Republish

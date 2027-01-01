@@ -25,6 +25,7 @@
 #    describe_republish FILE PKGID           an RPM published under upstream's name
 #    build_deps SPEC...                      dnf build dependencies; -devel and
 #                                            -static ones count as linked libraries
+#    terra_repo                              set up the Terra repo, signatures checked
 #    republish_dnf PKG...                    republish what dnf resolves, as is
 #    dnf_pkgid PKG                           upstream's checksum of what dnf resolves
 #    fetch_tarball URL DEST                  download, recording its sha256
@@ -199,6 +200,26 @@ dnf_pkgid() {
   pkgid=${pkgid#*$'\t'}
   [[ -n $pkgid ]] || die "dnf resolves nothing for $1"
   printf '%s\n' "$pkgid"
+}
+
+# terra_repo
+# Sets up the Terra repo. The first install can't be checked, as it brings the
+# key; the reinstall checks it with that key. terra.repo may name a folder the
+# key is no longer in (terra-gpg-keys 45-4 moved it to /usr/share/pki), so dnf
+# is told where the package really put it.
+terra_repo() {
+  local fedora files key
+  # shellcheck disable=SC2016 # $releasever is expanded by dnf, not bash
+  dnf install -y -q --nogpgcheck \
+    --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' terra-release
+  fedora=$(rpm --eval '%{fedora}')
+  files=$(rpm -ql terra-gpg-keys) || die "terra-gpg-keys is not installed"
+  key=$(grep -E "/RPM-GPG-KEY-terra$fedora\$" <<<"$files") ||
+    die "terra-gpg-keys has no key for this Fedora release"
+  mkdir -p /etc/dnf/repos.override.d
+  printf '[terra]\ngpgkey=file://%s\n' "$key" >/etc/dnf/repos.override.d/terra-key.repo
+  dnf reinstall -y -q terra-release
+  dnf makecache --refresh -q
 }
 
 # republish_dnf PKG...

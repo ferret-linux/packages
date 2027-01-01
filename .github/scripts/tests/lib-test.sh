@@ -42,6 +42,10 @@ check "build writes exactly the RPM at the release it was given" \
 check "republish names the upstream file and its pkgid" \
   grep -qP '^republish\ttzdata-\S+\.noarch\.rpm\t[0-9a-f]{64}$' "$work/republish/describe.tsv"
 
+"$scripts/run-recipe.sh" describe terra "$work/terra" >"$work/terra.log" 2>&1 || cat "$work/terra.log" >&2
+check "Terra's packages resolve, its signing key found" \
+  grep -qP '^republish\tterra-release-\S+\.noarch\.rpm\t[0-9a-f]{64}$' "$work/terra/describe.tsv"
+
 # A Reynard app: its recipe and code live in the reynard repo, at the commit
 # packaging/pins names; a local repository stands in for it.
 repo="$work/reynard"

@@ -44,12 +44,7 @@ dnf copr disable -y scottames/ghostty
 # 3 — From Terra and the vendor repos
 # =============================================================================
 info "Adding Terra repo..."
-# shellcheck disable=SC2016 # $releasever is expanded by dnf, not bash
-dnf install -y --nogpgcheck \
-    --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' \
-    terra-release -q
-dnf reinstall -y terra-release -q
-dnf makecache --refresh -q
+terra_repo
 ok "Terra repo added"
 
 republish_dnf \
